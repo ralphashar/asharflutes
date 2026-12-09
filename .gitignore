@@ -1,3 +1,14 @@
 .wrangler/
 .DS_Store
 Thumbs.db
+
+# Segredos de desenvolvimento local do Wrangler (NUNCA versionar)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Dependencias locais
+node_modules/
+
+# Backups locais com timestamp
+.backups/

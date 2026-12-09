@@ -1,0 +1,6 @@
+# Configuracao do projeto Cloudflare Pages "asharflutes".
+# Onda 0 (2026-12-09): apenas fundacao da camada de Functions.
+# Nao ha build step: o proprio diretorio do repositorio e o output do Pages.
+name = "asharflutes"
+pages_build_output_dir = "."
+compatibility_date = "2026-01-01"

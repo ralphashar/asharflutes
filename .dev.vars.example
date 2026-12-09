@@ -1,0 +1,24 @@
+# Exemplo de variaveis de desenvolvimento local do Wrangler.
+# Copie para `.dev.vars` (ignorado pelo git) e preencha localmente.
+# `.dev.vars` NUNCA deve ser versionado nem enviado ao Cloudflare.
+#
+# Onda 0.5: o portao de homologacao usa HOMOLOGACAO_KEY e ACCESS_GATE.
+# As chaves de Asaas/Stripe abaixo sao apenas os NOMES reservados para as
+# ondas futuras (2 a 4) e ficam vazias de proposito — nao preencha aqui.
+
+# --- Variaveis (nao segredo) ---
+ENVIRONMENT=local
+BUILD_ID=onda-0.5-local
+# 'on' (padrao) mantem o portao ligado; 'off' abre tudo (rollback / go-live)
+ACCESS_GATE=on
+
+# --- Segredo do portao de homologacao ---
+# Chave usada em /acesso para emitir o cookie de homologacao.
+# No Pages fica em Settings > Variables and Secrets, somente no ambiente Preview.
+HOMOLOGACAO_KEY=
+
+# --- Segredos das ondas futuras (nao usados ainda) ---
+# ASAAS_ACCESS_TOKEN=
+# ASAAS_WEBHOOK_TOKEN=
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=

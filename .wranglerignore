@@ -1,0 +1,17 @@
+# ATENCAO: este arquivo NAO e aplicado pelo `wrangler pages deploy`.
+#
+# Verificado em 2026-12-09 com wrangler 4.172.1: o termo "wranglerignore" nao
+# existe no bundle da CLI e, no deploy, `.dev.vars` e `src/lib/gate.ts` foram
+# enviados como assets estaticos e servidos pelo preview mesmo com este arquivo
+# presente. O ignore de assets do Wrangler se chama `.assetsignore` e vale para
+# Workers Static Assets, nao para o upload direto do Pages.
+#
+# Consequencia pratica para este repositorio (pages_build_output_dir = "."):
+# TUDO que estiver na raiz do repo e enviado como arquivo estatico, exceto o
+# diretorio `functions/`. Portanto:
+#   - NUNCA deixar segredo na raiz (o `.dev.vars` foi movido para
+#     C:\_ashar-segredos\asharflutes-dev.vars e o dev local usa --env-file);
+#   - codigo compartilhado das Functions fica em `functions/_lib/` (nao vira
+#     asset e, sem export `onRequest*`, nao vira rota);
+#   - `package.json`, `tsconfig.json`, `wrangler.toml` e `.gitignore` ficam
+#     publicamente acessiveis: nao colocar nada sensivel neles.
