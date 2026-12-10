@@ -261,11 +261,93 @@ export async function approveSandboxAccount(
   return { ok: true, status };
 }
 
+/**
+ * Dados comerciais da conta (nome, documento, limites).
+ *
+ * O nome e o dado que decide se o Pix e liberado: a documentacao do Asaas
+ * avisa que "nomes com numeros ou caracteres especiais podem impedir a
+ * aprovacao automatica e afetar a disponibilidade de recursos como o Pix".
+ */
+export async function getCommercialInfo(
+  env: AsaasEnv,
+): Promise<{
+  ok: boolean;
+  nome?: string;
+  companyName?: string;
+  status?: string;
+  nomesDisponiveis?: string[];
+  motivoRecusa?: string;
+  site?: string;
+  campos?: string[];
+  error?: string;
+}> {
+  const res = await request(env, 'GET', '/myAccount/commercialInfo');
+  if (!res.ok) return { ok: false, error: res.error };
+  return {
+    ok: true,
+    nome: typeof res.data.name === 'string' ? res.data.name : undefined,
+    companyName: typeof res.data.companyName === 'string' ? res.data.companyName : undefined,
+    status: typeof res.data.status === 'string' ? res.data.status : undefined,
+    nomesDisponiveis: Array.isArray(res.data.availableCompanyNames)
+      ? (res.data.availableCompanyNames as string[])
+      : undefined,
+    motivoRecusa: typeof res.data.denialReason === 'string' ? res.data.denialReason : undefined,
+    site: typeof res.data.site === 'string' ? res.data.site : undefined,
+    campos: Object.keys(res.data),
+  };
+}
+
+/**
+ * Atualiza os dados comerciais da conta (POST /v3/myAccount/commercialInfo/).
+ *
+ * A API substitui os dados: campos omitidos podem virar `null`. Por isso o
+ * payload e montado a partir do que ja esta cadastrado, trocando apenas o
+ * que interessa. `incomeValue` e obrigatorio.
+ *
+ * Para conta PJ, `companyName` precisa ser um dos valores de
+ * `availableCompanyNames` — no sandbox, isso exclui nomes inventados com
+ * pontuacao (que reprovam a aprovacao e travam o Pix).
+ */
+export async function updateCommercialInfo(
+  env: AsaasEnv,
+  novoCompanyName?: string,
+): Promise<{ ok: boolean; antes?: string; depois?: string; error?: string }> {
+  const atual = await request(env, 'GET', '/myAccount/commercialInfo');
+  if (!atual.ok) return { ok: false, error: atual.error };
+
+  const corpo: Record<string, unknown> = { ...atual.data };
+
+  // Campos que existem na leitura e nao entram no pedido.
+  for (const campo of [
+    'status',
+    'tradingName',
+    'availableCompanyNames',
+    'denialReason',
+    'commercialInfoExpiration',
+    'site',
+  ]) {
+    delete corpo[campo];
+  }
+
+  // A cidade volta como id numerico.
+  const city = corpo.city as { id?: number } | number | undefined;
+  if (city && typeof city === 'object') corpo.city = city.id;
+
+  const antes = typeof atual.data.companyName === 'string' ? atual.data.companyName : undefined;
+  if (novoCompanyName) corpo.companyName = novoCompanyName;
+  if (corpo.incomeValue === undefined || corpo.incomeValue === null) corpo.incomeValue = 100000;
+
+  const res = await request(env, 'POST', '/myAccount/commercialInfo/', corpo);
+  if (!res.ok) return { ok: false, error: res.error, antes };
+
+  const depois = typeof res.data.companyName === 'string' ? res.data.companyName : undefined;
+  return { ok: true, antes, depois };
+}
+
 /** Situacao cadastral da conta (comercial, banco, documentacao, geral). */
 export async function getAccountStatus(
   env: AsaasEnv,
-): Promise<{ ok: boolean; status?: Record<string, string>; error?: string }> {
-  const res = await request(env, 'GET', '/myAccount/status');
+): Promise<{ ok: boolean; status?: Record<string, string>; error?: string }> {  const res = await request(env, 'GET', '/myAccount/status');
   if (!res.ok) return { ok: false, error: res.error };
   const status: Record<string, string> = {};
   for (const campo of ['commercialInfo', 'bankAccountInfo', 'documentation', 'general']) {
