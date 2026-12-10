@@ -220,6 +220,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const lang = normalizeLang(url.searchParams.get('lang'));
 
   if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+  if (lang !== 'pt') return erro('A compra em reais é só para o Brasil.', 400);
 
   const piece = await getPiece(env.DB, pieceId);
   if (!piece) return erro('Peça não encontrada no acervo.', 404);
@@ -253,6 +254,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+  if (lang !== 'pt') return erro('A compra em reais é só para o Brasil.', 400);
 
   const piece = await getPiece(env.DB, pieceId);
   if (!piece) return erro('Peça não encontrada no acervo.', 404);
@@ -281,8 +283,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   // Restricoes do checkout, travadas na API do Asaas:
   //   - formas de pagamento: apenas PIX e CREDIT_CARD (o enum nao tem boleto);
-  //   - parcelas: no maximo `maxParcelas` (6 por padrao).
-  const maxParcelas = Math.min(12, Math.max(1, Number(env.ASAAS_MAX_INSTALLMENTS ?? '6')));
+  //   - parcelas: no maximo `maxParcelas` (a API aceita de 1 a 21).
+  const maxParcelas = Math.min(21, Math.max(1, Number(env.ASAAS_MAX_INSTALLMENTS ?? '10')));
   const minutosCheckout = Math.min(1440, Math.max(10, Number(env.ASAAS_CHECKOUT_MINUTES ?? '1440')));
   // A API do Asaas so aceita `PIX` e `CREDIT_CARD` — boleto nao entra na lista.
   // Por padrao, os dois; o Pix exige uma chave Pix cadastrada na conta.

@@ -17,36 +17,74 @@ export const PAGE_HEADERS = {
 };
 
 const STYLE = `
-  :root { color-scheme: dark; }
+  :root {
+    color-scheme: dark;
+    --fundo: #141414; --superficie: #1c1b19; --campo: #121110; --botao: #24221f;
+    --borda: #2c2a26; --borda-forte: #3a3732;
+    --texto: #e8e2d6; --texto-suave: #a9a294; --texto-fraco: #7d776b;
+    --ouro: #d9a95c; --ouro-texto: #17150f; --erro: #e88b7d; --ok: #8fd0a0;
+    --colunas: 1; --largura: 70rem;
+  }
+  html[data-tema="claro"] {
+    color-scheme: light;
+    --fundo: #f4f1ea; --superficie: #ffffff; --campo: #ffffff; --botao: #efe9df;
+    --borda: #ded7ca; --borda-forte: #c6bcaa;
+    --texto: #241f18; --texto-suave: #6b6357; --texto-fraco: #8b8375;
+    --ouro: #8a6a28; --ouro-texto: #ffffff; --erro: #a5382a; --ok: #2f7d46;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #141414; color: #e8e2d6; font: 15px/1.5 system-ui, sans-serif; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-           padding: 1rem 1.5rem; border-bottom: 1px solid #2c2a26; }
-  h1 { font-size: 1.05rem; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: #d9a95c; }
-  h2 { font-size: .95rem; margin: 0 0 .75rem; letter-spacing: .06em; text-transform: uppercase; color: #d9a95c; }
-  main { max-width: 70rem; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
-  section { background: #1c1b19; border: 1px solid #2c2a26; border-radius: 12px; padding: 1.25rem; }
-  label { display: grid; gap: .3rem; font-size: .8rem; color: #a9a294; margin-bottom: .75rem; }
-  input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px; border: 1px solid #3a3732;
-                            background: #121110; color: #e8e2d6; font: inherit; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+           padding: 1rem 1.5rem; border-bottom: 1px solid var(--borda); }
+  header .acoes { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  h1 { font-size: 1.05rem; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--ouro); }
+  h2 { font-size: .95rem; margin: 0 0 .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ouro); }
+  main { max-width: var(--largura); margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem;
+         grid-template-columns: repeat(var(--colunas), minmax(0, 1fr)); align-items: start; }
+  section { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1.25rem; }
+  section.full { grid-column: 1 / -1; }
+  label { display: grid; gap: .3rem; font-size: .8rem; color: var(--texto-suave); margin-bottom: .75rem; }
+  input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px; border: 1px solid var(--borda-forte);
+                            background: var(--campo); color: var(--texto); font: inherit; }
   textarea { min-height: 5rem; resize: vertical; }
-  button { padding: .55rem .9rem; border-radius: 8px; border: 1px solid #3a3732; background: #24221f;
-           color: #e8e2d6; font: inherit; cursor: pointer; }
-  button.primary { background: #d9a95c; border-color: #d9a95c; color: #17150f; font-weight: 600; }
+  button { padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--botao);
+           color: var(--texto); font: inherit; cursor: pointer; }
+  button.primary { background: var(--ouro); border-color: var(--ouro); color: var(--ouro-texto); font-weight: 600; }
+  button.ativo { border-color: var(--ouro); color: var(--ouro); }
   button:disabled { opacity: .5; cursor: progress; }
   .row { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  .msg { font-size: .82rem; color: #a9a294; min-height: 1.2rem; margin: .5rem 0 0; }
-  .msg.error { color: #e88b7d; }
-  .msg.ok { color: #8fd0a0; }
-  fieldset { border: 1px solid #2c2a26; border-radius: 10px; margin: 0 0 .75rem; padding: .9rem; }
-  legend { font-size: .78rem; color: #d9a95c; text-transform: uppercase; letter-spacing: .08em; }
+  .msg { font-size: .82rem; color: var(--texto-suave); min-height: 1.2rem; margin: .5rem 0 0; }
+  .msg.error { color: var(--erro); }
+  .msg.ok { color: var(--ok); }
+  .erro { color: var(--erro); }
+  fieldset { border: 1px solid var(--borda); border-radius: 10px; margin: 0 0 .75rem; padding: .9rem; }
+  legend { font-size: .78rem; color: var(--ouro); text-transform: uppercase; letter-spacing: .08em; }
   table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  th, td { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid #2c2a26; vertical-align: top; }
-  th { color: #a9a294; font-weight: 500; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  th, td { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid var(--borda); vertical-align: top; }
+  th { color: var(--texto-suave); font-weight: 500; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
   .login { max-width: 22rem; margin: 4rem auto; }
-  .muted { color: #7d776b; font-size: .8rem; }
-  a { color: #d9a95c; }
+  .muted { color: var(--texto-fraco); font-size: .8rem; }
+  a { color: var(--ouro); }
+  .topo-link { font-size: .82rem; text-decoration: none; border: 1px solid var(--borda-forte); border-radius: 8px;
+               padding: .45rem .8rem; color: var(--texto); }
+`;
+
+/**
+ * Aplica as preferencias do painel (tema e layout) antes da primeira pintura,
+ * para nao piscar. As preferencias ficam no `localStorage` do navegador.
+ */
+const PREFERENCIAS_JS = `
+(function () {
+  try {
+    var bruto = localStorage.getItem('ashar_admin_prefs');
+    var prefs = bruto ? JSON.parse(bruto) : {};
+    var html = document.documentElement;
+    if (prefs.tema === 'claro') html.setAttribute('data-tema', 'claro');
+    if (prefs.colunas) html.style.setProperty('--colunas', String(prefs.colunas));
+    if (prefs.largura) html.style.setProperty('--largura', prefs.largura + 'rem');
+  } catch (e) {}
+})();
 `;
 
 export function loginPage(error?: string): string {
@@ -58,6 +96,7 @@ export function loginPage(error?: string): string {
 <meta name="robots" content="noindex, nofollow">
 <title>Painel — Ashar Flutes</title>
 <style>${STYLE}</style>
+<script>${PREFERENCIAS_JS}</script>
 </head>
 <body>
 <main class="login">
@@ -110,6 +149,60 @@ const PANEL_SCRIPT = `
 
   var pieces = [];
   var orders = [];
+
+  // ---- Aparencia: tema e disposicao dos blocos -------------------------------
+  // Tudo fica no localStorage do navegador: o painel e uma ferramenta do
+  // atelie, nao ha conta de usuario por tema.
+  var CHAVE_PREFS = 'ashar_admin_prefs';
+  var prefs = { tema: 'escuro', colunas: 1, largura: 70 };
+
+  function lerPrefs() {
+    try {
+      var bruto = localStorage.getItem(CHAVE_PREFS);
+      if (bruto) {
+        var lido = JSON.parse(bruto);
+        if (lido && typeof lido === 'object') {
+          if (lido.tema === 'claro' || lido.tema === 'escuro') prefs.tema = lido.tema;
+          if (lido.colunas === 1 || lido.colunas === 2) prefs.colunas = lido.colunas;
+          if (typeof lido.largura === 'number' && lido.largura >= 45 && lido.largura <= 160) prefs.largura = lido.largura;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function gravarPrefs() {
+    try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(prefs)); } catch (e) {}
+  }
+
+  function aplicarPrefs() {
+    var html = document.documentElement;
+    if (prefs.tema === 'claro') html.setAttribute('data-tema', 'claro');
+    else html.removeAttribute('data-tema');
+    html.style.setProperty('--colunas', String(prefs.colunas));
+    html.style.setProperty('--largura', prefs.largura + 'rem');
+
+    var botaoTema = $('tema');
+    if (botaoTema) botaoTema.textContent = prefs.tema === 'claro' ? 'Tema escuro' : 'Tema claro';
+    var sel = $('pref-colunas');
+    if (sel) sel.value = String(prefs.colunas);
+    var larg = $('pref-largura');
+    if (larg) {
+      larg.value = String(prefs.largura);
+      var saida = $('pref-largura-valor');
+      if (saida) saida.textContent = prefs.largura + 'rem';
+    }
+  }
+
+  function alternarTema() {
+    prefs.tema = prefs.tema === 'claro' ? 'escuro' : 'claro';
+    gravarPrefs();
+    aplicarPrefs();
+  }
+
+  function aplicarLayout() {
+    gravarPrefs();
+    aplicarPrefs();
+  }
 
   var STATUS_PT = {
     pending: 'pagamento em andamento',
@@ -581,7 +674,19 @@ const PANEL_SCRIPT = `
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
+  $('tema').addEventListener('click', alternarTema);
+  $('pref-colunas').addEventListener('change', function () {
+    prefs.colunas = Number($('pref-colunas').value) === 2 ? 2 : 1;
+    aplicarLayout();
+  });
+  $('pref-largura').addEventListener('input', function () {
+    var v = Number($('pref-largura').value);
+    if (v >= 45 && v <= 160) prefs.largura = v;
+    aplicarLayout();
+  });
 
+  lerPrefs();
+  aplicarPrefs();
   loadSpread();
   loadPieces();
   loadOrders();
@@ -597,13 +702,35 @@ export function panelPage(): string {
 <meta name="robots" content="noindex, nofollow">
 <title>Painel — Ashar Flutes</title>
 <style>${STYLE}</style>
+<script>${PREFERENCIAS_JS}</script>
 </head>
 <body>
 <header>
   <h1>Ashar Flutes · painel</h1>
-  <form method="post" action="/admin/logout"><button type="submit">Sair</button></form>
+  <div class="acoes">
+    <a class="topo-link" href="/" target="_blank" rel="noopener">Ver a vitrine ↗</a>
+    <button id="tema" type="button">Tema claro</button>
+    <form method="post" action="/admin/logout"><button type="submit">Sair</button></form>
+  </div>
 </header>
 <main>
+  <section>
+    <h2>Aparência</h2>
+    <div class="row">
+      <label>Disposição dos blocos
+        <select id="pref-colunas">
+          <option value="1">Empilhado (1 coluna)</option>
+          <option value="2">Lado a lado (2 colunas)</option>
+        </select>
+      </label>
+      <label>Largura da área (<span id="pref-largura-valor">70rem</span>)
+        <input id="pref-largura" type="range" min="45" max="160" step="5">
+      </label>
+    </div>
+    <p class="msg" id="pref-msg">Preferências salvas neste navegador.</p>
+    <p class="muted">As tabelas de peças e pedidos ocupam a largura inteira; os demais blocos podem ficar
+      empilhados ou lado a lado, conforme a tela.</p>
+  </section>
   <section>
     <h2>Câmbio</h2>
     <div class="row">
@@ -706,7 +833,7 @@ export function panelPage(): string {
     <p class="msg" id="form-msg"></p>
   </section>
 
-  <section>
+  <section class="full">
     <h2>Peças</h2>
     <table>
       <thead>
@@ -719,7 +846,7 @@ export function panelPage(): string {
       para registrar venda manual, <strong>sold</strong>.</p>
   </section>
 
-  <section>
+  <section class="full">
     <h2>Pedidos</h2>
     <table>
       <thead>

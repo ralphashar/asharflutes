@@ -35,8 +35,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (!PIECE_ID_RE.test(pieceId)) return json({ error: 'peca invalida' }, 400);
   if (currency === 'brl') {
-    // O BRL passa pelo formulario de dados do comprador (o Asaas nao coleta
-    // endereco na Fatura hospedada). O site leva para a nossa pagina.
+    // O BRL e so para compra no Brasil (CPF/CNPJ, Pix, frete nacional).
+    // Um comprador internacional paga em USD/EUR — e assim a operacao cobra
+    // o spread do cambio, como deve ser.
+    if (lang !== 'pt') {
+      return json({ error: 'a compra em BRL e so para o Brasil', code: 'brl_only_pt' }, 400);
+    }
+    // O BRL passa pelo formulario de dados do comprador (o Checkout hospedado
+    // do Asaas nao coleta endereco). O site leva para a nossa pagina.
     if ((env.CHECKOUT_ASAAS ?? 'on').toLowerCase() === 'off') {
       return json({ error: 'checkout em BRL desativado', code: 'checkout_off' }, 501);
     }

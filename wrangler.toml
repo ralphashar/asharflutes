@@ -30,7 +30,8 @@ ASAAS_ENVIRONMENT = "sandbox"
 # congela as variaveis no deploy).
 ASAAS_BILLING_TYPES = "CREDIT_CARD"
 # Parcelas maxima oferecidas ao comprador no Checkout do Asaas (Pix ou cartao).
-ASAAS_MAX_INSTALLMENTS = "6"
+# A API aceita de 1 a 21; 10x e o teto negociado para o cartao.
+ASAAS_MAX_INSTALLMENTS = "10"
 # Minutos ate o Checkout do Asaas expirar (a peca fica reservada ate la + 2h).
 ASAAS_CHECKOUT_MINUTES = "1440"
 # Aviso de venda por e-mail (Onda 2.7) — Cloudflare Email Sending pela REST API.

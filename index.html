@@ -133,7 +133,7 @@
           <button onclick="setCurrency('USD')" id="cur-USD" class="px-1.5 py-0.5 rounded text-brand-gold font-bold transition">USD $</button>
           <span class="text-[#1b3824]">|</span>
           <button onclick="setCurrency('EUR')" id="cur-EUR" class="px-1.5 py-0.5 rounded text-brand-muted hover:text-brand-light transition">EUR €</button>
-          <span class="text-[#1b3824]">|</span>
+          <span class="text-[#1b3824]" id="sep-cur-BRL">|</span>
           <button onclick="setCurrency('BRL')" id="cur-BRL" class="px-1.5 py-0.5 rounded text-brand-muted hover:text-brand-light transition">BRL R$</button>
         </div>
 
@@ -181,7 +181,7 @@
           <button onclick="setCurrency('USD')" id="mcur-USD" class="px-2 py-0.5 rounded text-brand-gold font-bold">USD $</button>
           <span class="text-[#1b3824]">|</span>
           <button onclick="setCurrency('EUR')" id="mcur-EUR" class="px-2 py-0.5 rounded text-brand-muted">EUR €</button>
-          <span class="text-[#1b3824]">|</span>
+          <span class="text-[#1b3824]" id="sep-mcur-BRL">|</span>
           <button onclick="setCurrency('BRL')" id="mcur-BRL" class="px-2 py-0.5 rounded text-brand-muted">BRL R$</button>
         </div>
 
@@ -621,8 +621,33 @@
     // 4. MOEDA EXIBIDA (USD, EUR, BRL)
     // O câmbio não é calculado aqui: os valores chegam prontos de /api/catalog.
     let currentCurrency = 'USD';
+    // O idioma vive aqui porque a moeda BRL só existe para o site em português.
+    let currentLang = 'en';
+
+    // O BRL é só para compra no Brasil (CPF/CNPJ, Pix). Um comprador
+    // internacional pagaria em USD/EUR — que é o que a operação quer, já que
+    // o BRL não tem o spread do câmbio.
+    function moedaBrasilDisponivel() {
+      return currentLang === 'pt';
+    }
+
+    function atualizarMoedaBrasil() {
+      const disponivel = moedaBrasilDisponivel();
+      ['cur-BRL', 'mcur-BRL'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.style.display = disponivel ? '' : 'none';
+      });
+      ['sep-cur-BRL', 'sep-mcur-BRL'].forEach(id => {
+        const sep = document.getElementById(id);
+        if (sep) sep.style.display = disponivel ? '' : 'none';
+      });
+    }
 
     function setCurrency(cur) {
+      if (cur === 'BRL' && !moedaBrasilDisponivel()) {
+        showNotice(translations[currentLang].brl_only_pt || 'A compra em reais é só para o Brasil.');
+        return;
+      }
       currentCurrency = cur;
       ['USD', 'EUR', 'BRL'].forEach(c => {
         const btnDesktop = document.getElementById(`cur-${c}`);
@@ -751,7 +776,6 @@
     }
 
     // 5. DICIONÁRIO COMPLETO DE IDIOMAS (COM CONTATO E REDES SOCIAIS)
-    let currentLang = 'en';
 
     const translations = {
       en: {
@@ -780,6 +804,7 @@
         btn_acquire: "Acquire Piece",
         btn_copy_link: "Copy purchase link",
         link_copied: "Purchase link copied.",
+        brl_only_pt: "Payments in Brazilian reais are only available for purchases in Brazil.",
         btn_sold: "Sold Out",
         modal_ask_maker: "Questions about this piece? Ask the maker",
         load_more_btn: "Load More Archived Pieces",
@@ -839,6 +864,7 @@
         btn_acquire: "Acquérir la Pièce",
         btn_copy_link: "Copier le lien d'achat",
         link_copied: "Lien d'achat copié.",
+        brl_only_pt: "Le paiement en reais n'est disponible que pour un achat au Brésil.",
         btn_sold: "Épuisé",
         modal_ask_maker: "Des questions sur cette pièce ? Contactez le luthier",
         load_more_btn: "Charger Plus d'Archives",
@@ -898,6 +924,7 @@
         btn_acquire: "Adquirir Pieza",
         btn_copy_link: "Copiar enlace de compra",
         link_copied: "Enlace de compra copiado.",
+        brl_only_pt: "El pago en reales solo está disponible para compras en Brasil.",
         btn_sold: "Agotado",
         modal_ask_maker: "¿Preguntas sobre esta pieza? Consulte al artesano",
         load_more_btn: "Cargar Más Obras del Acervo",
@@ -957,6 +984,7 @@
         btn_acquire: "Acquista il Pezzo",
         btn_copy_link: "Copia link di acquisto",
         link_copied: "Link di acquisto copiato.",
+        brl_only_pt: "Il pagamento in reais è disponibile solo per gli acquisti in Brasile.",
         btn_sold: "Esaurito",
         modal_ask_maker: "Domande su questo pezzo? Chiedi al costruttore",
         load_more_btn: "Carica Altri Pezzi d'Archivio",
@@ -1016,6 +1044,7 @@
         btn_acquire: "Adquirir Esta Peça",
         btn_copy_link: "Copiar link de compra",
         link_copied: "Link de compra copiado.",
+        brl_only_pt: "A compra em reais é só para o Brasil.",
         btn_sold: "Peça Vendida",
         modal_ask_maker: "Dúvidas sobre esta peça? Fale com o artesão",
         load_more_btn: "Carregar Mais Peças do Acervo",
@@ -1224,6 +1253,27 @@
     // 7. TROCA DE IDIOMA
     function setLanguage(lang) {
       currentLang = lang;
+      // Sai do BRL se o comprador mudou para um idioma que nao e o brasileiro:
+      // a moeda em reais so faz sentido na compra nacional.
+      if (currentCurrency === 'BRL' && !moedaBrasilDisponivel()) {
+        currentCurrency = 'USD';
+        ['USD', 'EUR', 'BRL'].forEach(c => {
+          const btnDesktop = document.getElementById(`cur-${c}`);
+          const btnMobile = document.getElementById(`mcur-${c}`);
+          const isCur = (c === 'USD');
+          if (btnDesktop) {
+            btnDesktop.className = isCur
+              ? "px-1.5 py-0.5 rounded text-brand-gold font-bold transition"
+              : "px-1.5 py-0.5 rounded text-brand-muted hover:text-brand-light transition";
+          }
+          if (btnMobile) {
+            btnMobile.className = isCur
+              ? "px-2 py-0.5 rounded text-brand-gold font-bold"
+              : "px-2 py-0.5 rounded text-brand-muted";
+          }
+        });
+      }
+      atualizarMoedaBrasil();
       ['en', 'fr', 'es', 'it', 'pt'].forEach(l => {
         const btnDesktop = document.getElementById(`btn-${l}`);
         const btnMobile = document.getElementById(`mbtn-${l}`);
