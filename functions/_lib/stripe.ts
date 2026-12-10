@@ -80,24 +80,18 @@ export function extractCollectedData(session: StripeSession): CollectedData {
 }
 
 /**
- * Le a sessao de checkout na Stripe.
+ * Mapeia o objeto de sessao da Stripe para o nosso formato.
  *
- * Necessaria porque a Stripe entrega o evento em dois formatos: "snapshot"
- * (o objeto inteiro vem no payload) e "thin" (vem so o id, e o objeto
- * precisa ser buscado). O handler usa esta funcao para nao depender do
- * formato escolhido no painel.
+ * Serve para **os dois** caminhos: o objeto que vem no payload do evento
+ * ("snapshot") e o objeto que a API devolve ("thin"). A versao anterior
+ * mapeava so o segundo — num evento "snapshot" os dados do comprador (nome,
+ * e-mail, telefone e endereco) se perdiam, e o pedido ficava sem endereco.
+ *
+ * A Stripe entrega o endereco de entrega em `shipping_details` (formato
+ * antigo) ou em `collected_information.shipping_details` (formato atual); o
+ * endereco de faturamento vem em `customer_details.address`.
  */
-export async function retrieveCheckoutSession(
-  secretKey: string,
-  sessionId: string,
-): Promise<StripeSession | null> {
-  const res = await fetch(`${API}/checkout/sessions/${encodeURIComponent(sessionId)}`, {
-    headers: { authorization: `Bearer ${secretKey}` },
-  });
-  if (!res.ok) return null;
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!data || typeof data.id !== 'string') return null;
-
+export function mapSessionObject(data: Record<string, unknown>): StripeSession {
   const collected = (data.collected_information ?? {}) as Record<string, unknown>;
   const customerDetails = (data.customer_details ?? {}) as Record<string, unknown>;
   const shippingDetails =
@@ -111,7 +105,7 @@ export async function retrieveCheckoutSession(
       : (shippingDetails?.name ?? null);
 
   return {
-    id: data.id,
+    id: typeof data.id === 'string' ? data.id : '',
     url: typeof data.url === 'string' ? data.url : null,
     payment_status: typeof data.payment_status === 'string' ? data.payment_status : undefined,
     payment_intent: typeof data.payment_intent === 'string' ? data.payment_intent : null,
@@ -132,6 +126,28 @@ export async function retrieveCheckoutSession(
     billing_address_collection:
       typeof data.billing_address_collection === 'string' ? data.billing_address_collection : null,
   };
+}
+
+/**
+ * Le a sessao de checkout na Stripe.
+ *
+ * Necessaria porque a Stripe entrega o evento em dois formatos: "snapshot"
+ * (o objeto inteiro vem no payload) e "thin" (vem so o id, e o objeto
+ * precisa ser buscado). O handler usa esta funcao para nao depender do
+ * formato escolhido no painel.
+ */
+export async function retrieveCheckoutSession(
+  secretKey: string,
+  sessionId: string,
+): Promise<StripeSession | null> {
+  const res = await fetch(`${API}/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+    headers: { authorization: `Bearer ${secretKey}` },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!data || typeof data.id !== 'string') return null;
+
+  return mapSessionObject(data);
 }
 
 /**

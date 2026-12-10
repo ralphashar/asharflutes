@@ -219,6 +219,18 @@ const PANEL_SCRIPT = `
       }
       row.appendChild(entrega);
 
+      var aviso = document.createElement('td');
+      if (o.notified_at) {
+        aviso.textContent = 'enviado ' + dataHora(o.notified_at);
+      } else if (o.notified_error) {
+        aviso.textContent = 'falhou: ' + o.notified_error;
+        aviso.className = 'erro';
+      } else {
+        aviso.textContent = '—';
+        aviso.className = 'muted';
+      }
+      row.appendChild(aviso);
+
       var actions = document.createElement('td');
       if (o.status === 'paid' || o.status === 'paid_pending_review') {
         var back = document.createElement('button');
@@ -512,12 +524,20 @@ const PANEL_SCRIPT = `
     say('pix-msg', 'Chave Pix criada (' + (res.data.key && res.data.key.status ? res.data.key.status : 'ok') + '). Agora dá para habilitar o Pix no Checkout.', 'ok');
   }
 
+  async function testEmail() {
+    say('email-msg', 'Enviando e-mail de teste…');
+    var res = await api('/api/admin/email-test', 'POST', {});
+    if (!res.ok) { say('email-msg', res.data.error || 'Falha no envio do e-mail.', 'error'); return; }
+    say('email-msg', 'E-mail de teste enviado (id ' + (res.data.message_id || '—') + '). Confira a caixa de entrada.', 'ok');
+  }
+
   $('save').addEventListener('click', save);
   $('reset').addEventListener('click', resetForm);
   $('translate').addEventListener('click', translate);
   $('upload').addEventListener('click', upload);
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
+  $('email-test').addEventListener('click', testEmail);
 
   loadSpread();
   loadPieces();
@@ -554,6 +574,15 @@ export function panelPage(): string {
       O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
     <p class="muted">Sandbox do Asaas: <button id="pix-key" type="button">criar chave Pix de teste</button>
       <span class="msg" id="pix-msg"></span></p>
+  </section>
+
+  <section>
+    <h2>Aviso de venda por e-mail</h2>
+    <p class="muted">Cada pagamento confirmado dispara um e-mail para o ateliê com o pedido, a peça, o valor e o
+      endereço de entrega. O envio usa o Cloudflare Email Sending (REST API); o destino é configurado no
+      <code>EMAIL_TO</code> e o remetente no <code>EMAIL_FROM</code>.</p>
+    <div class="actions"><button id="email-test" type="button">Enviar e-mail de teste</button></div>
+    <p class="msg" id="email-msg"></p>
   </section>
 
   <section>
@@ -651,7 +680,7 @@ export function panelPage(): string {
     <h2>Pedidos</h2>
     <table>
       <thead>
-        <tr><th>Pedido</th><th>Peça</th><th>Comprador</th><th>Valor</th><th>Status</th><th>Entrega</th><th></th></tr>
+        <tr><th>Pedido</th><th>Peça</th><th>Comprador</th><th>Valor</th><th>Status</th><th>Entrega</th><th>Aviso</th><th></th></tr>
       </thead>
       <tbody id="orders-body"></tbody>
     </table>

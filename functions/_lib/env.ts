@@ -38,9 +38,18 @@ export interface Env {
   /** 'off' desliga o checkout em BRL (rollback). */
   CHECKOUT_ASAAS?: string;
 
+  /** Aviso de venda por e-mail — Onda 2.7 (Cloudflare Email Sending). */
+  /** Token da conta com a permissao "Email Sending: Edit" — secret do Pages. */
+  EMAIL_SENDING_TOKEN?: string;
+  /** 'off' desliga o aviso (padrao: desligado ate o dominio estar onboarded). */
+  EMAIL_SENDING_ENABLED?: string;
+  /** Remetente: precisa pertencer a um dominio onboarded em Email Sending. */
+  EMAIL_FROM?: string;
+  /** Destinatario do aviso. */
+  EMAIL_TO?: string;
+
   /** Banco de pecas, pedidos, configuracoes e cambio do dia. */
-  DB: D1Database;
-  /** Bucket de videos. */
+  DB: D1Database;  /** Bucket de videos. */
   VIDEOS: R2Bucket;
   /** Workers AI (traducao das descricoes). */
   AI: Ai;

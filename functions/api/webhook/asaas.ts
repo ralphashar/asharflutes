@@ -31,6 +31,7 @@ import {
   releaseReservation,
 } from '../../_lib/db';
 import { timingSafeEqual } from '../../_lib/gate';
+import { avisarVenda } from '../../_lib/email';
 
 interface AsaasEvent {
   id?: string;
@@ -58,6 +59,7 @@ function tokenValido(recebido: string | null, esperado: string | undefined): boo
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const origem = new URL(request.url).origin;
   const esperado = env.ASAAS_WEBHOOK_TOKEN;
   if (!esperado) return json({ error: 'webhook nao configurado', code: 'not_configured' }, 503);
 
@@ -107,10 +109,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const sold = pieceId ? await confirmSale(env.DB, pieceId, orderId, now) : false;
     if (sold) {
       await markOrder(env.DB, orderId, 'paid');
+      // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
+      await avisarVenda(env, { orderId: orderId, status: 'paid', origem });
     } else {
       // Pagamento confirmado sem reserva valida: fica para o atelie decidir.
       // Nao ha estorno automatico.
       await markOrder(env.DB, orderId, 'paid_pending_review');
+      await avisarVenda(env, { orderId: orderId, status: 'paid_pending_review', origem });
     }
     return json({ received: true, sold });
   }

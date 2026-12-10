@@ -33,6 +33,17 @@ ASAAS_BILLING_TYPES = "CREDIT_CARD"
 ASAAS_MAX_INSTALLMENTS = "6"
 # Minutos ate o Checkout do Asaas expirar (a peca fica reservada ate la + 2h).
 ASAAS_CHECKOUT_MINUTES = "1440"
+# Aviso de venda por e-mail (Onda 2.7) — Cloudflare Email Sending pela REST API.
+# 'off' mantem o aviso desligado. Ligar so depois de:
+#   1. onboardar o dominio de envio em Compute > Email Service > Email Sending;
+#   2. verificar o destinatario como "destination address" da conta;
+#   3. instalar o secret EMAIL_SENDING_TOKEN (permissao "Email Sending: Edit");
+#   4. REPUBLICAR (o Pages congela as variaveis no deploy).
+EMAIL_SENDING_ENABLED = "off"
+# Remetente: precisa pertencer a um dominio onboarded em Email Sending.
+EMAIL_FROM = "pedidos@asharflutes.com"
+# Destinatario do aviso de venda.
+EMAIL_TO = "contato@flautanativa.com"
 
 [[d1_databases]]
 binding = "DB"

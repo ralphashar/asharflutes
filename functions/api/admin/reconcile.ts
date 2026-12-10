@@ -18,8 +18,10 @@ import { json, readJson } from '../../_lib/env';
 import { requireAdmin } from '../../_lib/admin-auth';
 import { confirmSale, getOrder, markOrder, saveOrderCustomer } from '../../_lib/db';
 import { extractCollectedData, retrieveCheckoutSession } from '../../_lib/stripe';
+import { avisarVenda } from '../../_lib/email';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const origem = new URL(request.url).origin;
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
@@ -63,6 +65,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     // peca nao e mais de quem pagou: **nao ha estorno automatico**. O pedido
     // fica em conferencia para o atelie decidir (vender ou estornar a mao).
     await markOrder(env.DB, order.id, 'paid_pending_review', session.payment_intent ?? null);
+    await avisarVenda(env, { orderId: order.id, status: 'paid_pending_review', origem });
     return json({
       ok: true,
       sold: false,
@@ -72,6 +75,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   await markOrder(env.DB, order.id, 'paid', session.payment_intent ?? null);
+  await avisarVenda(env, { orderId: order.id, status: 'paid', origem });
   return json({
     ok: true,
     sold: true,

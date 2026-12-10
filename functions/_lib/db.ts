@@ -56,6 +56,10 @@ export interface OrderRow {
   customer_phone?: string | null;
   shipping_address?: string | null;
   billing_address?: string | null;
+  /** Epoch ms do envio do aviso de venda por e-mail. */
+  notified_at?: number | null;
+  /** Ultimo erro do aviso de venda, quando o envio falhou. */
+  notified_error?: string | null;
 }
 
 const PIECE_COLUMNS =
@@ -244,7 +248,8 @@ export async function getOrder(db: D1Database, orderId: string): Promise<OrderRo
     (await db
       .prepare(
         'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
-          'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address ' +
+          'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address, ' +
+          'notified_at, notified_error ' +
           'FROM orders WHERE id = ?1',
       )
       .bind(orderId)
@@ -295,7 +300,7 @@ export async function listOrders(db: D1Database, limit = 100): Promise<OrderList
     .prepare(
       'SELECT o.id, o.piece_id, o.currency, o.amount, o.gateway, o.gateway_ref, o.status, o.expires_at, ' +
         'o.created_at, o.payment_intent, o.customer_email, o.customer_name, o.customer_phone, ' +
-        'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, ' +
+        'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, o.notified_at, o.notified_error, ' +
         'p.title_pt AS piece_title, p.type_label AS piece_type_label, p.status AS piece_status ' +
         'FROM orders o LEFT JOIN pieces p ON p.id = o.piece_id ' +
         'ORDER BY o.created_at DESC LIMIT ?1',
@@ -303,6 +308,29 @@ export async function listOrders(db: D1Database, limit = 100): Promise<OrderList
     .bind(limit)
     .all<OrderListRow>();
   return results ?? [];
+}
+
+/**
+ * Registra o resultado do aviso de venda por e-mail.
+ *
+ * Sucesso: marca `notified_at` e limpa o erro. Falha: guarda o erro e
+ * **preserva** um `notified_at` anterior (um aviso que ja saiu nao e
+ * desfeito por uma tentativa posterior).
+ */
+export async function markOrderNotified(
+  db: D1Database,
+  orderId: string,
+  nowMs: number | null,
+  error: string | null,
+): Promise<void> {
+  if (error) {
+    await db.prepare('UPDATE orders SET notified_error = ?2 WHERE id = ?1').bind(orderId, error).run();
+    return;
+  }
+  await db
+    .prepare('UPDATE orders SET notified_at = ?2, notified_error = NULL WHERE id = ?1')
+    .bind(orderId, nowMs ?? Date.now())
+    .run();
 }
 
 /**

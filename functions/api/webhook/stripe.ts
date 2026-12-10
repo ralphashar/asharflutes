@@ -32,10 +32,12 @@ import {
 } from '../../_lib/db';
 import {
   extractCollectedData,
+  mapSessionObject,
   retrieveCheckoutSession,
   verifyStripeSignature,
   type StripeSession,
 } from '../../_lib/stripe';
+import { avisarVenda } from '../../_lib/email';
 
 /** Tolerancia da assinatura: 5 minutos (mesma politica da Stripe). */
 const SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -51,6 +53,11 @@ interface StripeEvent {
       payment_intent?: string | null;
       client_reference_id?: string | null;
       metadata?: Record<string, string> | null;
+      /** Campos do comprador: os mesmos que a API devolve na sessao. */
+      customer_email?: string | null;
+      customer_details?: Record<string, unknown>;
+      shipping_details?: Record<string, unknown>;
+      collected_information?: Record<string, unknown>;
     };
   };
   /** Evento "thin": traz o id do objeto em `related_object`. */
@@ -72,15 +79,10 @@ async function resolveSession(env: Env, event: StripeEvent): Promise<StripeSessi
 
   const temDados = Boolean(obj && (obj.payment_status !== undefined || obj.metadata !== undefined));
   if (temDados && obj) {
-    return {
-      id: obj.id ?? relatedId ?? '',
-      url: null,
-      payment_status: obj.payment_status,
-      payment_intent: obj.payment_intent ?? null,
-      client_reference_id: obj.client_reference_id ?? null,
-      metadata: obj.metadata ?? null,
-      status: obj.status ?? null,
-    };
+    // Mesmo mapeamento do caminho "thin": assim o comprador (nome, e-mail,
+    // telefone e enderecos) chega ao pedido nos dois formatos de evento.
+    const sessao = mapSessionObject(obj as unknown as Record<string, unknown>);
+    return { ...sessao, id: obj.id ?? relatedId ?? sessao.id, url: null };
   }
 
   if (!relatedId || !env.STRIPE_SECRET_KEY) return null;
@@ -101,6 +103,7 @@ function metadata(session: StripeSession): { pieceId: string; orderId: string } 
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const origem = new URL(request.url).origin;
   const secret = env.STRIPE_WEBHOOK_SECRET;
   if (!secret) {
     return json({ error: 'webhook nao configurado', code: 'not_configured' }, 503);
@@ -143,7 +146,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   switch (tipo) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
-      await handleCompleted(env, event);
+      await handleCompleted(env, event, origem);
       break;
     case 'checkout.session.expired':
       await handleExpired(env, event);
@@ -157,7 +160,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 };
 
 /** Pagamento confirmado: vende a peca ou deixa o pedido para conferencia. */
-async function handleCompleted(env: Env, event: StripeEvent): Promise<void> {
+async function handleCompleted(env: Env, event: StripeEvent, origem: string): Promise<void> {
   const session = await resolveSession(env, event);
   if (!session) return;
   if (session.payment_status && session.payment_status !== 'paid') return;
@@ -175,6 +178,8 @@ async function handleCompleted(env: Env, event: StripeEvent): Promise<void> {
 
   if (sold) {
     await markOrder(env.DB, ids.orderId, 'paid', session.payment_intent ?? null);
+    // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
+    await avisarVenda(env, { orderId: ids.orderId, status: 'paid', origem });
     return;
   }
 
@@ -183,6 +188,7 @@ async function handleCompleted(env: Env, event: StripeEvent): Promise<void> {
   // pagou: **nao ha estorno automatico**. O pedido fica para o atelie
   // conferir e decidir — vender para quem pagou ou estornar a mao.
   await markOrder(env.DB, ids.orderId, 'paid_pending_review', session.payment_intent ?? null);
+  await avisarVenda(env, { orderId: ids.orderId, status: 'paid_pending_review', origem });
 }
 
 /** A sessao expirou sem pagamento: devolve a peca. */
