@@ -23,7 +23,7 @@ const STYLE = `
     --borda: #2c2a26; --borda-forte: #3a3732;
     --texto: #e8e2d6; --texto-suave: #a9a294; --texto-fraco: #7d776b;
     --ouro: #d9a95c; --ouro-texto: #17150f; --erro: #e88b7d; --ok: #8fd0a0;
-    --colunas: 1; --largura: 70rem;
+    --piso: 50%; --largura: 70rem;
   }
   html[data-tema="claro"] {
     color-scheme: light;
@@ -39,10 +39,18 @@ const STYLE = `
   header .acoes { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   h1 { font-size: 1.05rem; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--ouro); }
   h2 { font-size: .95rem; margin: 0 0 .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ouro); }
-  main { max-width: var(--largura); margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem;
-         grid-template-columns: repeat(var(--colunas), minmax(0, 1fr)); align-items: start; }
-  section { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1.25rem; }
-  section.full { grid-column: 1 / -1; }
+  main { max-width: var(--largura); margin: 0 auto; padding: 1.5rem; display: flex; flex-wrap: wrap;
+         gap: .75rem; align-items: flex-start; }
+  section { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1.25rem;
+            position: relative; flex: 0 0 auto; width: calc(var(--piso) - .75rem); }
+  .borda { position: absolute; top: 0; bottom: 0; right: -.45rem; width: .9rem; cursor: col-resize; z-index: 3; }
+  .borda::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+                  width: 2px; height: 2.4rem; border-radius: 2px; background: var(--borda-forte); opacity: .25; }
+  section:hover .borda::after { opacity: .8; }
+  .borda:hover::after { background: var(--ouro); opacity: 1; }
+  body.arrastando { cursor: col-resize; user-select: none; }
+  body.arrastando * { pointer-events: none; }
+  body.arrastando .borda { pointer-events: auto; }
   label { display: grid; gap: .3rem; font-size: .8rem; color: var(--texto-suave); margin-bottom: .75rem; }
   input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px; border: 1px solid var(--borda-forte);
                             background: var(--campo); color: var(--texto); font: inherit; }
@@ -71,19 +79,73 @@ const STYLE = `
 `;
 
 /**
- * Aplica as preferencias do painel (tema e layout) antes da primeira pintura,
- * para nao piscar. As preferencias ficam no `localStorage` do navegador.
+ * Nucleo do painel: guarda as preferencias (tema, disposicao e largura de cada
+ * bloco) e aplica tudo na pagina.
+ *
+ * Fica num script no `<head>` para o tema e a disposicao entrarem **antes da
+ * primeira pintura** — sem piscar. O script do rodape (dados do painel) usa a
+ * mesma API (`window.PainelLayout`).
  */
-const PREFERENCIAS_JS = `
+const PAINEL_NUCLEO_JS = `
 (function () {
-  try {
-    var bruto = localStorage.getItem('ashar_admin_prefs');
-    var prefs = bruto ? JSON.parse(bruto) : {};
+  var CHAVE = 'ashar_admin_prefs';
+  // Larguras padrao por bloco. Quem nao esta aqui usa o piso da linha.
+  var PADRAO = { 'pecas': 100, 'pedidos': 100 };
+  var estado = { tema: 'escuro', porLinha: 2, largura: 70, blocos: {} };
+
+  function ler() {
+    try {
+      var bruto = localStorage.getItem(CHAVE);
+      if (!bruto) return;
+      var lido = JSON.parse(bruto);
+      if (!lido || typeof lido !== 'object') return;
+      if (lido.tema === 'claro' || lido.tema === 'escuro') estado.tema = lido.tema;
+      if (lido.porLinha === 1 || lido.porLinha === 2 || lido.porLinha === 3) estado.porLinha = lido.porLinha;
+      if (typeof lido.largura === 'number' && lido.largura >= 45 && lido.largura <= 160) estado.largura = lido.largura;
+      if (lido.blocos && typeof lido.blocos === 'object') {
+        Object.keys(lido.blocos).forEach(function (id) {
+          var p = Number(lido.blocos[id]);
+          if (isFinite(p) && p > 0 && p <= 100) estado.blocos[id] = p;
+        });
+      }
+    } catch (e) {}
+  }
+
+  function gravar() {
+    try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {}
+  }
+
+  /** Largura minima de um bloco: e o que limita quantos cabem por linha. */
+  function piso() { return 100 / estado.porLinha; }
+
+  function aplicar() {
     var html = document.documentElement;
-    if (prefs.tema === 'claro') html.setAttribute('data-tema', 'claro');
-    if (prefs.colunas) html.style.setProperty('--colunas', String(prefs.colunas));
-    if (prefs.largura) html.style.setProperty('--largura', prefs.largura + 'rem');
-  } catch (e) {}
+    if (estado.tema === 'claro') html.setAttribute('data-tema', 'claro');
+    else html.removeAttribute('data-tema');
+    html.style.setProperty('--largura', estado.largura + 'rem');
+    html.style.setProperty('--piso', piso() + '%');
+
+    var blocos = document.querySelectorAll('main > section[data-bloco]');
+    for (var i = 0; i < blocos.length; i++) {
+      var sec = blocos[i];
+      var id = sec.getAttribute('data-bloco');
+      var p = estado.blocos[id];
+      if (typeof p !== 'number' || p < piso()) {
+        p = PADRAO[id] != null ? PADRAO[id] : piso();
+        if (p < piso()) p = piso();
+      }
+      if (p > 100) p = 100;
+      estado.blocos[id] = p;
+      sec.style.width = 'calc(' + p + '% - .75rem)';
+    }
+  }
+
+  window.PainelLayout = {
+    estado: estado, PADRAO: PADRAO, ler: ler, gravar: gravar, piso: piso, aplicar: aplicar
+  };
+
+  ler();
+  aplicar();
 })();
 `;
 
@@ -96,7 +158,7 @@ export function loginPage(error?: string): string {
 <meta name="robots" content="noindex, nofollow">
 <title>Painel — Ashar Flutes</title>
 <style>${STYLE}</style>
-<script>${PREFERENCIAS_JS}</script>
+<script>${PAINEL_NUCLEO_JS}</script>
 </head>
 <body>
 <main class="login">
@@ -150,58 +212,102 @@ const PANEL_SCRIPT = `
   var pieces = [];
   var orders = [];
 
-  // ---- Aparencia: tema e disposicao dos blocos -------------------------------
-  // Tudo fica no localStorage do navegador: o painel e uma ferramenta do
-  // atelie, nao ha conta de usuario por tema.
-  var CHAVE_PREFS = 'ashar_admin_prefs';
-  var prefs = { tema: 'escuro', colunas: 1, largura: 70 };
-
-  function lerPrefs() {
-    try {
-      var bruto = localStorage.getItem(CHAVE_PREFS);
-      if (bruto) {
-        var lido = JSON.parse(bruto);
-        if (lido && typeof lido === 'object') {
-          if (lido.tema === 'claro' || lido.tema === 'escuro') prefs.tema = lido.tema;
-          if (lido.colunas === 1 || lido.colunas === 2) prefs.colunas = lido.colunas;
-          if (typeof lido.largura === 'number' && lido.largura >= 45 && lido.largura <= 160) prefs.largura = lido.largura;
-        }
-      }
-    } catch (e) {}
+  // ---- Aparencia: tema, disposicao e largura de cada bloco -------------------
+  // O nucleo (PAINEL_NUCLEO_JS, no <head>) guarda o estado em
+  // localStorage e aplica tema e larguras; aqui ficam os controles e o arraste.
+  function blocoAtual() {
+    return window.PainelLayout;
   }
 
-  function gravarPrefs() {
-    try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(prefs)); } catch (e) {}
-  }
-
-  function aplicarPrefs() {
-    var html = document.documentElement;
-    if (prefs.tema === 'claro') html.setAttribute('data-tema', 'claro');
-    else html.removeAttribute('data-tema');
-    html.style.setProperty('--colunas', String(prefs.colunas));
-    html.style.setProperty('--largura', prefs.largura + 'rem');
-
+  function sincronizarControles() {
+    var estado = blocoAtual().estado;
     var botaoTema = $('tema');
-    if (botaoTema) botaoTema.textContent = prefs.tema === 'claro' ? 'Tema escuro' : 'Tema claro';
-    var sel = $('pref-colunas');
-    if (sel) sel.value = String(prefs.colunas);
+    if (botaoTema) botaoTema.textContent = estado.tema === 'claro' ? 'Tema escuro' : 'Tema claro';
+    var sel = $('pref-linha');
+    if (sel) sel.value = String(estado.porLinha);
     var larg = $('pref-largura');
     if (larg) {
-      larg.value = String(prefs.largura);
+      larg.value = String(estado.largura);
       var saida = $('pref-largura-valor');
-      if (saida) saida.textContent = prefs.largura + 'rem';
+      if (saida) saida.textContent = estado.largura + 'rem';
     }
   }
 
   function alternarTema() {
-    prefs.tema = prefs.tema === 'claro' ? 'escuro' : 'claro';
-    gravarPrefs();
-    aplicarPrefs();
+    var layout = blocoAtual();
+    layout.estado.tema = layout.estado.tema === 'claro' ? 'escuro' : 'claro';
+    layout.gravar();
+    layout.aplicar();
+    sincronizarControles();
   }
 
-  function aplicarLayout() {
-    gravarPrefs();
-    aplicarPrefs();
+  /**
+   * Arraste da borda: o bloco cresce e o vizinho da mesma linha encolhe
+   * (a soma da linha continua em 100%). O piso — 100 / blocos por linha — e o
+   * que garante que caiba no maximo N blocos por linha.
+   */
+  function iniciarArraste(ev) {
+    ev.preventDefault();
+    var layout = blocoAtual();
+    var estado = layout.estado;
+    var handle = ev.currentTarget;
+    var bloco = handle.parentNode;
+    var id = bloco.getAttribute('data-bloco');
+    var area = document.querySelector('main');
+    if (!area || !id) return;
+    var larguraArea = area.getBoundingClientRect().width;
+    if (!larguraArea) return;
+
+    // O proximo bloco na MESMA linha (mesmo offsetTop) e o que encolhe.
+    var todas = Array.prototype.slice.call(document.querySelectorAll('main > section[data-bloco]'));
+    var indice = todas.indexOf(bloco);
+    var vizinho = null;
+    for (var i = indice + 1; i < todas.length; i++) {
+      if (todas[i].offsetTop === bloco.offsetTop) { vizinho = todas[i]; break; }
+    }
+    var vizId = vizinho ? vizinho.getAttribute('data-bloco') : null;
+
+    var inicio = {
+      x: ev.clientX,
+      p: estado.blocos[id] || layout.piso(),
+      vizP: vizId ? (estado.blocos[vizId] || layout.piso()) : 0
+    };
+
+    document.body.classList.add('arrastando');
+
+    function mover(e) {
+      var delta = ((e.clientX - inicio.x) / larguraArea) * 100;
+      var p0 = layout.piso();
+      var max = vizId ? 100 - p0 : 100;
+      var novo = Math.min(max, Math.max(p0, inicio.p + delta));
+      estado.blocos[id] = novo;
+      if (vizId) {
+        var novoV = Math.min(100, Math.max(p0, inicio.vizP - (novo - inicio.p)));
+        estado.blocos[vizId] = novoV;
+      }
+      layout.aplicar();
+    }
+
+    function soltar() {
+      document.removeEventListener('pointermove', mover);
+      document.removeEventListener('pointerup', soltar);
+      document.body.classList.remove('arrastando');
+      layout.gravar();
+    }
+
+    document.addEventListener('pointermove', mover);
+    document.addEventListener('pointerup', soltar);
+  }
+
+  function restaurarLayout() {
+    var layout = blocoAtual();
+    layout.estado.blocos = {};
+    layout.estado.porLinha = 2;
+    layout.estado.largura = 70;
+    layout.gravar();
+    layout.aplicar();
+    sincronizarControles();
+    say('pref-msg', 'Layout restaurado.', 'ok');
   }
 
   var STATUS_PT = {
@@ -675,18 +781,32 @@ const PANEL_SCRIPT = `
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
   $('tema').addEventListener('click', alternarTema);
-  $('pref-colunas').addEventListener('change', function () {
-    prefs.colunas = Number($('pref-colunas').value) === 2 ? 2 : 1;
-    aplicarLayout();
+  $('pref-linha').addEventListener('change', function () {
+    var layout = blocoAtual();
+    var n = Number($('pref-linha').value);
+    layout.estado.porLinha = (n === 1 || n === 3) ? n : 2;
+    layout.gravar();
+    layout.aplicar();
+    sincronizarControles();
   });
   $('pref-largura').addEventListener('input', function () {
+    var layout = blocoAtual();
     var v = Number($('pref-largura').value);
-    if (v >= 45 && v <= 160) prefs.largura = v;
-    aplicarLayout();
+    if (v >= 45 && v <= 160) layout.estado.largura = v;
+    layout.gravar();
+    layout.aplicar();
+    sincronizarControles();
+  });
+  $('pref-restaurar').addEventListener('click', restaurarLayout);
+
+  // As bordas de arraste de cada bloco.
+  Array.prototype.forEach.call(document.querySelectorAll('.borda'), function (borda) {
+    borda.addEventListener('pointerdown', iniciarArraste);
   });
 
-  lerPrefs();
-  aplicarPrefs();
+  blocoAtual().ler();
+  blocoAtual().aplicar();
+  sincronizarControles();
   loadSpread();
   loadPieces();
   loadOrders();
@@ -702,7 +822,7 @@ export function panelPage(): string {
 <meta name="robots" content="noindex, nofollow">
 <title>Painel — Ashar Flutes</title>
 <style>${STYLE}</style>
-<script>${PREFERENCIAS_JS}</script>
+<script>${PAINEL_NUCLEO_JS}</script>
 </head>
 <body>
 <header>
@@ -714,24 +834,30 @@ export function panelPage(): string {
   </div>
 </header>
 <main>
-  <section>
+  <section data-bloco="aparencia">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Aparência</h2>
     <div class="row">
-      <label>Disposição dos blocos
-        <select id="pref-colunas">
-          <option value="1">Empilhado (1 coluna)</option>
-          <option value="2">Lado a lado (2 colunas)</option>
+      <label>Blocos por linha
+        <select id="pref-linha">
+          <option value="1">1 — empilhado</option>
+          <option value="2">2 — lado a lado</option>
+          <option value="3">3 — lado a lado</option>
         </select>
       </label>
       <label>Largura da área (<span id="pref-largura-valor">70rem</span>)
         <input id="pref-largura" type="range" min="45" max="160" step="5">
       </label>
     </div>
+    <div class="actions">
+      <button id="pref-restaurar" type="button">Restaurar layout</button>
+    </div>
     <p class="msg" id="pref-msg">Preferências salvas neste navegador.</p>
-    <p class="muted">As tabelas de peças e pedidos ocupam a largura inteira; os demais blocos podem ficar
-      empilhados ou lado a lado, conforme a tela.</p>
+    <p class="muted">Arraste a borda direita de qualquer bloco para ajustar a largura dele — o vizinho da mesma linha
+      encolhe junto. O painel guarda o arranjo neste navegador.</p>
   </section>
-  <section>
+  <section data-bloco="cambio">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Câmbio</h2>
     <div class="row">
       <label>Spread sobre o câmbio (%)
@@ -746,7 +872,8 @@ export function panelPage(): string {
       <span class="msg" id="pix-msg"></span></p>
   </section>
 
-  <section>
+  <section data-bloco="email">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Aviso de venda por e-mail</h2>
     <p class="muted">Cada pagamento confirmado dispara um e-mail para o ateliê com o pedido, a peça, o valor e o
       endereço de entrega. O envio usa o Cloudflare Email Sending (REST API); o destino é configurado no
@@ -755,7 +882,8 @@ export function panelPage(): string {
     <p class="msg" id="email-msg"></p>
   </section>
 
-  <section>
+  <section data-bloco="nova-peca">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2 id="form-title">Nova peça</h2>
     <input type="hidden" id="editing" value="">
     <div class="row">
@@ -833,7 +961,8 @@ export function panelPage(): string {
     <p class="msg" id="form-msg"></p>
   </section>
 
-  <section class="full">
+  <section data-bloco="pecas">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Peças</h2>
     <table>
       <thead>
@@ -846,7 +975,8 @@ export function panelPage(): string {
       para registrar venda manual, <strong>sold</strong>.</p>
   </section>
 
-  <section class="full">
+  <section data-bloco="pedidos">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Pedidos</h2>
     <table>
       <thead>

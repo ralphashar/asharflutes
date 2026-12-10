@@ -17,37 +17,30 @@
 
 import type { Env } from './_lib/env';
 import { getOrder, getPiece } from './_lib/db';
+import { SITE_BASE_CSS, SITE_HEADER_HTML, SITE_HEAD } from './_lib/site-style';
 
 const ORDER_ID_RE = /^ASHAR-\d{3}-[A-Z0-9]{1,16}$/;
 
 const STYLE = `
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: #0e0e0e; color: #e8e2d6;
-         font: 16px/1.6 system-ui, -apple-system, sans-serif;
-         display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
-  main { width: min(44rem, 100%); }
-  .card { background: #1a1917; border: 1px solid #2e2b27; border-radius: 18px; padding: 2.2rem; }
-  .marca { font-size: .72rem; letter-spacing: .3em; text-transform: uppercase; color: #d9a95c; }
-  h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 1.7rem;
-       margin: .6rem 0 1rem; color: #f3ede1; }
+  ${SITE_BASE_CSS}
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  main { width: min(44rem, 100%); margin: auto; padding: 0 1rem 2rem; }
+  .card { background: var(--site-card); border: 1px solid var(--site-borda); border-radius: 18px; padding: 2.2rem; }
+  h1 { font-size: 1.6rem; margin: .6rem 0 1rem; }
   .estado { display: inline-block; padding: .35rem .8rem; border-radius: 999px; font-size: .72rem;
             letter-spacing: .14em; text-transform: uppercase; border: 1px solid; margin-bottom: .4rem; }
-  .ok { color: #8fd0a0; border-color: #2f5a3c; background: #14251a; }
+  .ok { color: #a8d6b5; border-color: #2f5a3c; background: #14251a; }
   .pend { color: #e6c98a; border-color: #5a4a2a; background: #241f14; }
-  .erro { color: #e88b7d; border-color: #5a2f2a; background: #251716; }
-  p { color: #b9b2a4; font-size: .95rem; margin: .6rem 0; }
+  .erro { color: #e8b7ac; border-color: #5a2f2a; background: #251716; }
+  p { color: var(--site-salvia); font-size: .95rem; margin: .6rem 0; }
   dl { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem 1rem; margin: 1.6rem 0 0;
-       padding-top: 1.4rem; border-top: 1px solid #2e2b27; font-size: .9rem; }
-  dt { color: #8a8377; }
-  dd { margin: 0; color: #e8e2d6; }
+       padding-top: 1.4rem; border-top: 1px solid var(--site-borda); font-size: .9rem; }
+  dt { color: var(--site-salvia); }
+  dd { margin: 0; color: var(--site-claro); }
   .endereco { white-space: pre-line; }
-  a.botao { display: inline-block; margin-top: 1.6rem; padding: .7rem 1.2rem; border-radius: 10px;
-            background: #d9a95c; color: #17150f; text-decoration: none; font-weight: 600; font-size: .85rem;
-            letter-spacing: .06em; text-transform: uppercase; }
-  .rodape { margin-top: 1.4rem; font-size: .8rem; color: #7d776b; }
+  .rodape { margin-top: 1.4rem; font-size: .8rem; color: var(--site-salvia); }
   .erro-box { border-left: 3px solid #8a4438; padding: .8rem 1rem; background: #1d1615; border-radius: 0 8px 8px 0; }
-  code { background: #232120; padding: .1rem .4rem; border-radius: 5px; font-size: .85em; color: #e8c98a; }
+  code { background: #0a1a11; padding: .1rem .4rem; border-radius: 5px; font-size: .85em; color: var(--site-ouro-claro); }
 `;
 
 interface OrderView {
@@ -99,10 +92,12 @@ function pagina(v: OrderView): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Pedido ${v.pedidoId} — Ashar Flutes</title>
+${SITE_HEAD}
 <style>${STYLE}</style>
 ${v.autoRefresh ? '<meta http-equiv="refresh" content="6">' : ''}
 </head>
 <body>
+${SITE_HEADER_HTML}
 <main>
   <div class="card">
     <span class="marca">Ashar Flutes · Atelier</span>
@@ -132,9 +127,11 @@ function paginaErro(titulo: string, mensagem: string, detalhe: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${titulo} — Ashar Flutes</title>
+${SITE_HEAD}
 <style>${STYLE}</style>
 </head>
 <body>
+${SITE_HEADER_HTML}
 <main>
   <div class="card">
     <span class="marca">Ashar Flutes · Atelier</span>

@@ -21,33 +21,35 @@ import type { Env } from '../_lib/env';
 import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece } from '../_lib/db';
 import { createCheckoutSession, createCustomer, isValidCpfCnpj } from '../_lib/asaas';
 import { normalizeLang } from '../_lib/lang';
+import { SITE_BASE_CSS, SITE_HEADER_HTML, SITE_HEAD } from '../_lib/site-style';
 
 const CSRF_COOKIE = 'ashar_csrf';
 
 const STYLE = `
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #0e0e0e; color: #e8e2d6; font: 16px/1.6 system-ui, -apple-system, sans-serif; }
-  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
-  .marca { font-size: .72rem; letter-spacing: .3em; text-transform: uppercase; color: #d9a95c; }
-  h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 1.7rem; margin: .6rem 0 .4rem; color: #f3ede1; }
-  .resumo { border: 1px solid #2e2b27; background: #1a1917; border-radius: 14px; padding: 1rem 1.2rem; margin: 1.2rem 0 1.8rem; }
-  .resumo .peca { font-size: .95rem; color: #f3ede1; }
-  .resumo .valor { font-family: Georgia, serif; font-size: 1.5rem; color: #d9a95c; margin-top: .3rem; }
-  form { border: 1px solid #2e2b27; background: #1a1917; border-radius: 14px; padding: 1.4rem; }
+  ${SITE_BASE_CSS}
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  main { width: min(46rem, 100%); margin: 0 auto; padding: 0 1rem 4rem; }
+  h1 { font-size: 1.7rem; margin: .6rem 0 .4rem; }
+  .resumo { border: 1px solid var(--site-borda); background: var(--site-card); border-radius: 14px;
+            padding: 1rem 1.2rem; margin: 1.2rem 0 1.8rem; }
+  .resumo .peca { font-size: .95rem; color: var(--site-claro); }
+  .resumo .valor { font-family: Cinzel, Georgia, serif; font-size: 1.5rem; color: var(--site-ouro); margin-top: .3rem; }
+  form { border: 1px solid var(--site-borda); background: var(--site-card); border-radius: 14px; padding: 1.4rem; }
   fieldset { border: 0; margin: 0 0 1.4rem; padding: 0; }
-  legend { font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: #d9a95c; margin-bottom: .8rem; }
+  legend { font-size: .74rem; letter-spacing: .16em; text-transform: uppercase; color: var(--site-ouro); margin-bottom: .8rem; }
   .linha { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-  label { display: grid; gap: .3rem; font-size: .8rem; color: #a9a294; margin-bottom: .8rem; }
-  input { width: 100%; padding: .55rem .65rem; border-radius: 8px; border: 1px solid #3a3732; background: #121110;
-          color: #e8e2d6; font: inherit; }
-  input:focus { outline: none; border-color: #d9a95c; }
-  .obs { font-size: .8rem; color: #7d776b; margin: .4rem 0 1rem; }
+  label { display: grid; gap: .3rem; font-size: .8rem; color: var(--site-salvia); margin-bottom: .8rem; }
+  label > span { display: block; }
+  input { width: 100%; padding: .55rem .65rem; border-radius: 8px; border: 1px solid var(--site-borda);
+          background: #0a1a11; color: var(--site-claro); font: inherit; }
+  input:focus { outline: none; border-color: var(--site-ouro); }
+  .obs { font-size: .8rem; color: var(--site-salvia); margin: .4rem 0 1rem; }
   .erro { border-left: 3px solid #8a4438; padding: .8rem 1rem; background: #1d1615; border-radius: 0 8px 8px 0;
           color: #e8b9b0; font-size: .9rem; margin-bottom: 1.2rem; }
-  button { width: 100%; padding: .85rem 1rem; border: 0; border-radius: 10px; background: #d9a95c; color: #17150f;
-           font-weight: 700; font-size: .9rem; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-  a.volta { display: inline-block; margin-top: 1.2rem; color: #d9a95c; font-size: .85rem; text-decoration: none; }
+  button { width: 100%; padding: .85rem 1rem; border: 0; border-radius: 10px; background: var(--site-ouro); color: #0b1b11;
+           font-weight: 600; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+  button:hover { background: var(--site-ouro-claro); }
+  a.volta { display: inline-block; margin-top: 1.2rem; color: var(--site-ouro); font-size: .85rem; text-decoration: none; }
 `;
 
 function reais(centavos: number): string {
@@ -132,9 +134,11 @@ function pagina(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Finalizar compra — Ashar Flutes</title>
+${SITE_HEAD}
 <style>${STYLE}</style>
 </head>
 <body>
+${SITE_HEADER_HTML}
 <main>
   <span class="marca">Ashar Flutes · Atelier</span>
   <h1>Finalizar compra</h1>
@@ -160,7 +164,7 @@ function pagina(
         <label>CPF ou CNPJ
           <input name="cpf_cnpj" inputmode="numeric" required value="${v.cpfCnpj ?? ''}">
         </label>
-        <label>Telefone (com DDD, <strong>sem o código do país</strong>)
+        <label><span>Telefone (com DDD, <strong>sem o código do país</strong>)</span>
           <input name="phone" inputmode="tel" required value="${v.phone ?? ''}" placeholder="11999999999">
         </label>
       </div>
