@@ -195,8 +195,12 @@ export function paginaPeca(v: PecaView): string {
     brand: { '@type': 'Brand', name: 'Ashar Flutes' },
     offers: {
       '@type': 'Offer',
-      priceCurrency: 'BRL',
-      price: (v.precoBrl / 100).toFixed(2),
+      // A oferta usa a moeda da pagina: e o preco que aparece nela.
+      priceCurrency: v.lang === 'pt' ? 'BRL' : 'USD',
+      price:
+        v.lang === 'pt'
+          ? (v.precoBrl / 100).toFixed(2)
+          : ((v.precoUsd ?? v.precoBrl) / 100).toFixed(2),
       availability: 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
       url: v.urlCanonica,
@@ -204,9 +208,28 @@ export function paginaPeca(v: PecaView): string {
     },
   };
 
-  const outrasMoedas = [dolares(v.precoUsd), euros(v.precoEur)].filter(Boolean).join(' · ');
+  // O preco principal segue a regra da vitrine: em portugues, a moeda e o real
+  // (compra no Brasil, sem spread); nos demais idiomas, o dolar da vitrine
+  // (que tem o spread do cambio). As outras moedas ficam logo abaixo — o que
+  // aparece na pagina e o que sera cobrado sao sempre o mesmo numero.
+  const emReais = v.lang === 'pt';
+  const precoPrincipal = emReais ? reais(v.precoBrl) : (dolares(v.precoUsd) ?? reais(v.precoBrl));
+  const outras = (emReais
+    ? [dolares(v.precoUsd), euros(v.precoEur)]
+    : [reais(v.precoBrl), euros(v.precoEur)]
+  )
+    .filter(Boolean)
+    .join(' · ');
 
-  const linksIdioma = v.idiomas
+  // O botao compra na moeda da pagina: em portugues, o checkout em reais
+  // (Asaas); nos demais, o checkout da Stripe.
+  const linkCompra = emReais
+    ? `/checkout/brl?peca=${encodeURIComponent(v.id)}&lang=pt`
+    : `/comprar?peca=${encodeURIComponent(v.id)}&lang=${v.lang}`;
+
+  // O seletor de idiomas mostra **os cinco**: e navegacao. O hreflang, esse sim,
+  // so lista os idiomas com traducao de verdade (sinal de SEO).
+  const linksIdioma = ['en', 'pt', 'fr', 'es', 'it']
     .map((code) => {
       const url = `/${code}/peca/${v.id}`;
       const atual = code === v.lang ? ' aria-current="page"' : '';
@@ -223,7 +246,7 @@ export function paginaPeca(v: PecaView): string {
 <meta name="description" content="${escapar(descricao)}">
 <link rel="canonical" href="${v.urlCanonica}">
 ${hreflang}
-  <link rel="alternate" hreflang="x-default" href="${v.origem}/peca/${v.id}">
+  <link rel="alternate" hreflang="x-default" href="${v.origem}/en/peca/${v.id}">
 <meta property="og:type" content="product">
 <meta property="og:site_name" content="Ashar Flutes">
 <meta property="og:title" content="${escapar(tituloPagina)}">
@@ -263,14 +286,14 @@ ${SITE_HEADER_HTML}
         ${v.afinacao ? `<dt>Afinação</dt><dd>${escapar(v.afinacao)}</dd>` : ''}
       </dl>
 
-      <div class="preco">${reais(v.precoBrl)}</div>
-      ${outrasMoedas ? `<div class="precos">${escapar(outrasMoedas)}</div>` : ''}
+      <div class="preco">${precoPrincipal}</div>
+      ${outras ? `<div class="precos">${escapar(outras)}</div>` : ''}
 
       <p class="descricao">${escapar(v.descricao)}</p>
 
-      <a class="comprar" href="/comprar?peca=${escapar(v.id)}&lang=${v.lang}">Comprar esta peça</a>
+      <a class="comprar" href="${linkCompra}">Comprar esta peça</a>
       <br>
-      <a class="voltar" href="/">← Voltar à coleção</a>
+      <a class="voltar" href="/${v.lang}">← Voltar à coleção</a>
 
       <div class="idiomas">
 ${linksIdioma}
