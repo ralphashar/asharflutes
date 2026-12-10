@@ -41,10 +41,10 @@ const STYLE = `
   header .acoes { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   h1 { font-size: 1.05rem; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--ouro); }
   h2 { font-size: .95rem; margin: 0 0 .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ouro); }
-  main { max-width: var(--largura); margin: 0 auto; padding: 1.5rem; display: flex; flex-wrap: wrap;
-         gap: .75rem; align-items: flex-start; }
-  section { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1.25rem;
-            position: relative; flex: 0 0 auto; width: calc(var(--piso) - .75rem); }
+  main { max-width: var(--largura); margin: 0 auto; padding: 1.5rem; }
+  main.painel { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; }
+  section { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1.25rem; }
+  main.painel > section { position: relative; flex: 0 0 auto; width: calc(var(--piso) - .75rem); }
   .borda { position: absolute; top: 0; bottom: 0; right: -.45rem; width: .9rem; cursor: col-resize; z-index: 3; }
   .borda::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
                   width: 2px; height: 2.4rem; border-radius: 2px; background: var(--borda-forte); opacity: .25; }
@@ -80,6 +80,24 @@ const STYLE = `
   a { color: var(--ouro); }
   .topo-link { font-size: .82rem; text-decoration: none; border: 1px solid var(--borda-forte); border-radius: 8px;
                padding: .45rem .8rem; color: var(--texto); }
+  /* Arrastar para reordenar: o titulo do bloco e a alca. */
+  section h2 { cursor: grab; user-select: none; }
+  section h2:active { cursor: grabbing; }
+  section h2::before { content: '\\2807'; color: var(--texto-fraco); margin-right: .5rem; font-weight: 400; }
+  section.arrastando-bloco { opacity: .45; }
+  section.insere-antes { box-shadow: 0 -3px 0 var(--ouro); }
+  section.insere-depois { box-shadow: 0 3px 0 var(--ouro); }
+  /* Janela de configuracao */
+  dialog { border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--superficie);
+           color: var(--texto); padding: 1.4rem; width: min(30rem, 92vw); }
+  dialog::backdrop { background: rgba(0, 0, 0, .62); }
+  dialog h2 { margin: 0 0 1rem; }
+  .config-topo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
+  .config-topo h2 { margin: 0; }
+  .engrenagem { display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem;
+                 padding: 0; border-radius: 8px; }
+  .engrenagem svg { width: 1.05rem; height: 1.05rem; }
+  label > span.rotulo-linha { display: block; }
 `;
 
 /**
@@ -93,30 +111,47 @@ const STYLE = `
 const PAINEL_NUCLEO_JS = `
 (function () {
   var CHAVE = 'ashar_admin_prefs';
+  var CHAVE_MODELOS = 'ashar_admin_modelos';
   // Larguras padrao por bloco. Quem nao esta aqui usa o piso da linha.
   var PADRAO = { 'pecas': 100, 'pedidos': 100 };
-  var estado = { tema: 'escuro', porLinha: 2, largura: 70, blocos: {} };
+  var estado = { tema: 'escuro', porLinha: 2, largura: 70, ordem: [], blocos: {} };
+  var modelos = {};
 
   function ler() {
     try {
       var bruto = localStorage.getItem(CHAVE);
-      if (!bruto) return;
-      var lido = JSON.parse(bruto);
-      if (!lido || typeof lido !== 'object') return;
-      if (lido.tema === 'claro' || lido.tema === 'escuro') estado.tema = lido.tema;
-      if (lido.porLinha === 1 || lido.porLinha === 2 || lido.porLinha === 3) estado.porLinha = lido.porLinha;
-      if (typeof lido.largura === 'number' && lido.largura >= 45 && lido.largura <= 160) estado.largura = lido.largura;
-      if (lido.blocos && typeof lido.blocos === 'object') {
-        Object.keys(lido.blocos).forEach(function (id) {
-          var p = Number(lido.blocos[id]);
-          if (isFinite(p) && p > 0 && p <= 100) estado.blocos[id] = p;
-        });
+      if (bruto) {
+        var lido = JSON.parse(bruto);
+        if (lido && typeof lido === 'object') {
+          if (lido.tema === 'claro' || lido.tema === 'escuro') estado.tema = lido.tema;
+          if (lido.porLinha === 1 || lido.porLinha === 2 || lido.porLinha === 3) estado.porLinha = lido.porLinha;
+          if (typeof lido.largura === 'number' && lido.largura >= 45 && lido.largura <= 160) estado.largura = lido.largura;
+          if (Object.prototype.toString.call(lido.ordem) === '[object Array]') estado.ordem = lido.ordem.slice();
+          if (lido.blocos && typeof lido.blocos === 'object') {
+            Object.keys(lido.blocos).forEach(function (id) {
+              var p = Number(lido.blocos[id]);
+              if (isFinite(p) && p > 0 && p <= 100) estado.blocos[id] = p;
+            });
+          }
+        }
+      }
+    } catch (e) {}
+
+    try {
+      var brutoModelos = localStorage.getItem(CHAVE_MODELOS);
+      if (brutoModelos) {
+        var lidos = JSON.parse(brutoModelos);
+        if (lidos && typeof lidos === 'object') modelos = lidos;
       }
     } catch (e) {}
   }
 
   function gravar() {
     try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {}
+  }
+
+  function gravarModelos() {
+    try { localStorage.setItem(CHAVE_MODELOS, JSON.stringify(modelos)); } catch (e) {}
   }
 
   /** Largura minima de um bloco: e o que limita quantos cabem por linha. */
@@ -142,10 +177,60 @@ const PAINEL_NUCLEO_JS = `
       estado.blocos[id] = p;
       sec.style.width = 'calc(' + p + '% - .75rem)';
     }
+
+    // A ordem dos blocos e a propriedade "order" do flexbox: nao precisa
+    // mexer no DOM, so na ordem visual.
+    var ids = [];
+    for (var j = 0; j < blocos.length; j++) ids.push(blocos[j].getAttribute('data-bloco'));
+    var ordem = (estado.ordem || []).filter(function (id) { return ids.indexOf(id) >= 0; });
+    for (var k = 0; k < ids.length; k++) { if (ordem.indexOf(ids[k]) < 0) ordem.push(ids[k]); }
+    estado.ordem = ordem;
+    for (var m = 0; m < ordem.length; m++) {
+      var alvo = document.querySelector('main > section[data-bloco="' + ordem[m] + '"]');
+      if (alvo) alvo.style.order = String(m);
+    }
+  }
+
+  /* ---- Modelos de visao (arranjo salvo) ------------------------------- */
+
+  function salvarModelo(nome) {
+    modelos[nome] = {
+      tema: estado.tema,
+      porLinha: estado.porLinha,
+      largura: estado.largura,
+      ordem: (estado.ordem || []).slice(),
+      blocos: JSON.parse(JSON.stringify(estado.blocos))
+    };
+    gravarModelos();
+  }
+
+  function aplicarModelo(nome) {
+    var m = modelos[nome];
+    if (!m) return false;
+    estado.tema = m.tema === 'claro' ? 'claro' : 'escuro';
+    estado.porLinha = (m.porLinha === 1 || m.porLinha === 3) ? m.porLinha : 2;
+    estado.largura = (typeof m.largura === 'number' && m.largura >= 45 && m.largura <= 160) ? m.largura : 70;
+    estado.ordem = (m.ordem || []).slice();
+    estado.blocos = JSON.parse(JSON.stringify(m.blocos || {}));
+    gravar();
+    aplicar();
+    return true;
+  }
+
+  function apagarModelo(nome) {
+    delete modelos[nome];
+    gravarModelos();
+  }
+
+  function listaModelos() {
+    return Object.keys(modelos).sort();
   }
 
   window.PainelLayout = {
-    estado: estado, PADRAO: PADRAO, ler: ler, gravar: gravar, piso: piso, aplicar: aplicar
+    estado: estado, PADRAO: PADRAO,
+    ler: ler, gravar: gravar, piso: piso, aplicar: aplicar,
+    salvarModelo: salvarModelo, aplicarModelo: aplicarModelo,
+    apagarModelo: apagarModelo, listaModelos: listaModelos
   };
 
   ler();
@@ -265,6 +350,8 @@ const PANEL_SCRIPT = `
     var estado = blocoAtual().estado;
     var botaoTema = $('tema');
     if (botaoTema) botaoTema.textContent = estado.tema === 'claro' ? 'Tema escuro' : 'Tema claro';
+    var selTema = $('pref-tema');
+    if (selTema) selTema.value = estado.tema;
     var sel = $('pref-linha');
     if (sel) sel.value = String(estado.porLinha);
     var larg = $('pref-largura');
@@ -344,12 +431,133 @@ const PANEL_SCRIPT = `
   function restaurarLayout() {
     var layout = blocoAtual();
     layout.estado.blocos = {};
+    layout.estado.ordem = [];
     layout.estado.porLinha = 2;
     layout.estado.largura = 70;
     layout.gravar();
     layout.aplicar();
     sincronizarControles();
     say('pref-msg', 'Layout restaurado.', 'ok');
+  }
+
+  /* ---- Configuracao (engrenagem) ------------------------------------- */
+
+  function abrirConfig() {
+    sincronizarControles();
+    atualizarListaModelos();
+    var dlg = $('config');
+    if (dlg && dlg.showModal) dlg.showModal();
+  }
+
+  function atualizarListaModelos() {
+    var layout = blocoAtual();
+    var sel = $('pref-modelo');
+    if (!sel) return;
+    var atual = sel.value;
+    sel.textContent = '';
+    var vazio = document.createElement('option');
+    vazio.value = '';
+    vazio.textContent = '— escolher —';
+    sel.appendChild(vazio);
+    layout.listaModelos().forEach(function (nome) {
+      var opt = document.createElement('option');
+      opt.value = nome;
+      opt.textContent = nome;
+      sel.appendChild(opt);
+    });
+    sel.value = atual;
+  }
+
+  function salvarModelo() {
+    var nome = (prompt('Nome do modelo de visao (ex.: "Visao de venda"):') || '').trim();
+    if (!nome) { say('pref-modelo-msg', 'Informe um nome para o modelo.', 'error'); return; }
+    var layout = blocoAtual();
+    layout.salvarModelo(nome);
+    atualizarListaModelos();
+    $('pref-modelo').value = nome;
+    say('pref-modelo-msg', 'Modelo "' + nome + '" salvo.', 'ok');
+  }
+
+  function aplicarModelo() {
+    var nome = $('pref-modelo').value;
+    if (!nome) { say('pref-modelo-msg', 'Escolha um modelo.', 'error'); return; }
+    var layout = blocoAtual();
+    if (!layout.aplicarModelo(nome)) { say('pref-modelo-msg', 'Modelo nao encontrado.', 'error'); return; }
+    sincronizarControles();
+    say('pref-modelo-msg', 'Modelo "' + nome + '" aplicado.', 'ok');
+  }
+
+  function apagarModelo() {
+    var nome = $('pref-modelo').value;
+    if (!nome) { say('pref-modelo-msg', 'Escolha um modelo.', 'error'); return; }
+    if (!confirm('Apagar o modelo "' + nome + '"?')) return;
+    var layout = blocoAtual();
+    layout.apagarModelo(nome);
+    atualizarListaModelos();
+    say('pref-modelo-msg', 'Modelo apagado.', 'ok');
+  }
+
+  /* ---- Arrastar blocos para reordenar -------------------------------- */
+
+  var blocoArrastado = null;
+
+  function iniciarArrasto(evento) {
+    var alvo = evento.target.closest ? evento.target.closest('section[data-bloco]') : null;
+    if (!alvo) return;
+    blocoArrastado = alvo;
+    evento.dataTransfer.effectAllowed = 'move';
+    try { evento.dataTransfer.setData('text/plain', alvo.getAttribute('data-bloco')); } catch (e) {}
+    alvo.classList.add('arrastando-bloco');
+  }
+
+  function limparMarcadores() {
+    Array.prototype.forEach.call(document.querySelectorAll('.insere-antes, .insere-depois'), function (n) {
+      n.classList.remove('insere-antes', 'insere-depois');
+    });
+  }
+
+  function sobreArrasto(evento) {
+    if (!blocoArrastado) return;
+    evento.preventDefault();
+    var alvo = evento.target.closest ? evento.target.closest('section[data-bloco]') : null;
+    if (!alvo || alvo === blocoArrastado) return;
+    var caixa = alvo.getBoundingClientRect();
+    var depois = evento.clientY > caixa.top + caixa.height / 2;
+    limparMarcadores();
+    alvo.classList.add(depois ? 'insere-depois' : 'insere-antes');
+  }
+
+  function soltar(evento) {
+    if (!blocoArrastado) return;
+    evento.preventDefault();
+    var alvo = evento.target.closest ? evento.target.closest('section[data-bloco]') : null;
+    var origem = blocoArrastado;
+    blocoArrastado = null;
+    limparMarcadores();
+    origem.classList.remove('arrastando-bloco');
+    if (!alvo || alvo === origem) return;
+
+    var caixa = alvo.getBoundingClientRect();
+    var depois = evento.clientY > caixa.top + caixa.height / 2;
+
+    var layout = blocoAtual();
+    var ordem = (layout.estado.ordem || []).slice();
+    var id = origem.getAttribute('data-bloco');
+    var de = ordem.indexOf(id);
+    if (de < 0) return;
+    ordem.splice(de, 1);
+    var para = ordem.indexOf(alvo.getAttribute('data-bloco'));
+    ordem.splice(depois ? para + 1 : para, 0, id);
+    layout.estado.ordem = ordem;
+    layout.gravar();
+    layout.aplicar();
+    say('pref-msg', 'Ordem dos blocos atualizada.', 'ok');
+  }
+
+  function terminarArrasto() {
+    if (blocoArrastado) blocoArrastado.classList.remove('arrastando-bloco');
+    blocoArrastado = null;
+    limparMarcadores();
   }
 
   var STATUS_PT = {
@@ -908,8 +1116,27 @@ const PANEL_SCRIPT = `
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
-  $('tema').addEventListener('click', alternarTema);
-  $('pref-linha').addEventListener('change', function () {
+  // Cada elemento e procurado com guarda: um id faltando nao pode derrubar
+  // o painel inteiro.
+  function aoEvento(id, evento, funcao) {
+    var el = $(id);
+    if (el) el.addEventListener(evento, funcao);
+  }
+
+  aoEvento('tema', 'click', alternarTema);
+  aoEvento('config', 'click', abrirConfig);
+  aoEvento('config-fechar', 'click', function () {
+    var dlg = $('config');
+    if (dlg && dlg.close) dlg.close();
+  });
+  aoEvento('pref-tema', 'change', function () {
+    var layout = blocoAtual();
+    layout.estado.tema = $('pref-tema').value === 'claro' ? 'claro' : 'escuro';
+    layout.gravar();
+    layout.aplicar();
+    sincronizarControles();
+  });
+  aoEvento('pref-linha', 'change', function () {
     var layout = blocoAtual();
     var n = Number($('pref-linha').value);
     layout.estado.porLinha = (n === 1 || n === 3) ? n : 2;
@@ -917,7 +1144,7 @@ const PANEL_SCRIPT = `
     layout.aplicar();
     sincronizarControles();
   });
-  $('pref-largura').addEventListener('input', function () {
+  aoEvento('pref-largura', 'input', function () {
     var layout = blocoAtual();
     var v = Number($('pref-largura').value);
     if (v >= 45 && v <= 160) layout.estado.largura = v;
@@ -925,7 +1152,21 @@ const PANEL_SCRIPT = `
     layout.aplicar();
     sincronizarControles();
   });
-  $('pref-restaurar').addEventListener('click', restaurarLayout);
+  aoEvento('pref-restaurar', 'click', restaurarLayout);
+  aoEvento('pref-modelo-salvar', 'click', salvarModelo);
+  aoEvento('pref-modelo-aplicar', 'click', aplicarModelo);
+  aoEvento('pref-modelo-apagar', 'click', apagarModelo);
+
+  // Arrastar os blocos: o titulo e a alca.
+  Array.prototype.forEach.call(document.querySelectorAll('main > section[data-bloco]'), function (sec) {
+    var titulo = sec.querySelector('h2');
+    if (!titulo) return;
+    titulo.setAttribute('draggable', 'true');
+    titulo.addEventListener('dragstart', iniciarArrasto);
+    sec.addEventListener('dragover', sobreArrasto);
+    sec.addEventListener('drop', soltar);
+    sec.addEventListener('dragend', terminarArrasto);
+  });
 
   // As bordas de arraste de cada bloco.
   Array.prototype.forEach.call(document.querySelectorAll('.borda'), function (borda) {
@@ -958,32 +1199,16 @@ export function panelPage(): string {
   <div class="acoes">
     <a class="topo-link" href="/" target="_blank" rel="noopener">Ver a vitrine ↗</a>
     <button id="tema" type="button">Tema claro</button>
+    <button id="config" class="engrenagem" type="button" title="Configurar o painel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="3.2"></circle>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1Z"></path>
+      </svg>
+    </button>
     <form method="post" action="/admin/logout"><button type="submit">Sair</button></form>
   </div>
 </header>
-<main>
-  <section data-bloco="aparencia">
-    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
-    <h2>Aparência</h2>
-    <div class="row">
-      <label>Blocos por linha
-        <select id="pref-linha">
-          <option value="1">1 — empilhado</option>
-          <option value="2">2 — lado a lado</option>
-          <option value="3">3 — lado a lado</option>
-        </select>
-      </label>
-      <label>Largura da área (<span id="pref-largura-valor">70rem</span>)
-        <input id="pref-largura" type="range" min="45" max="160" step="5">
-      </label>
-    </div>
-    <div class="actions">
-      <button id="pref-restaurar" type="button">Restaurar layout</button>
-    </div>
-    <p class="msg" id="pref-msg">Preferências salvas neste navegador.</p>
-    <p class="muted">Arraste a borda direita de qualquer bloco para ajustar a largura dele — o vizinho da mesma linha
-      encolhe junto. O painel guarda o arranjo neste navegador.</p>
-  </section>
+<main class="painel">
   <section data-bloco="cambio">
     <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Câmbio</h2>
@@ -1141,6 +1366,54 @@ export function panelPage(): string {
       pedido, a peça volta para a vitrine.</p>
   </section>
 </main>
+
+<dialog id="config">
+  <div class="config-topo">
+    <h2>Configurar o painel</h2>
+    <button id="config-fechar" type="button">Fechar</button>
+  </div>
+
+  <label><span class="rotulo-linha">Tema</span>
+    <select id="pref-tema">
+      <option value="escuro">Escuro</option>
+      <option value="claro">Claro</option>
+    </select>
+  </label>
+
+  <label><span class="rotulo-linha">Blocos por linha</span>
+    <select id="pref-linha">
+      <option value="1">1 — empilhado</option>
+      <option value="2">2 — lado a lado</option>
+      <option value="3">3 — lado a lado</option>
+    </select>
+  </label>
+
+  <label><span class="rotulo-linha">Largura da área (<span id="pref-largura-valor">70rem</span>)</span>
+    <input id="pref-largura" type="range" min="45" max="160" step="5">
+  </label>
+
+  <fieldset>
+    <legend>Modelos de visão</legend>
+    <label><span class="rotulo-linha">Modelo</span>
+      <select id="pref-modelo"><option value="">— escolher —</option></select>
+    </label>
+    <div class="actions">
+      <button id="pref-modelo-salvar" type="button">Salvar o arranjo atual</button>
+      <button id="pref-modelo-aplicar" type="button">Aplicar</button>
+      <button id="pref-modelo-apagar" type="button">Apagar</button>
+    </div>
+    <p class="msg" id="pref-modelo-msg"></p>
+    <p class="muted">Um modelo guarda a ordem dos blocos, a largura de cada um, o tema e o número de blocos
+      por linha. Serve para alternar entre visões sem refazer tudo.</p>
+  </fieldset>
+
+  <div class="actions">
+    <button id="pref-restaurar" type="button">Restaurar layout</button>
+  </div>
+  <p class="msg" id="pref-msg"></p>
+  <p class="muted">Arraste o título de um bloco para mudar a ordem; arraste a borda direita dele para ajustar a
+    largura. Tudo fica salvo neste navegador.</p>
+</dialog>
 <script>${PANEL_SCRIPT}</script>
 </body>
 </html>`;
