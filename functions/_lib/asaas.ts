@@ -59,9 +59,14 @@ async function request(
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
+      // O Asaas devolve `{ errors: [{ code, description }] }`.
+      const errors = Array.isArray(data.errors) ? (data.errors as Record<string, unknown>[]) : [];
+      const first = errors[0] ?? {};
+      const code = typeof first.code === 'string' ? first.code : '';
+      const description = typeof first.description === 'string' ? first.description : '';
       const message =
-        typeof data.message === 'string' ? data.message : `HTTP ${res.status}`;
-      return { ok: false, status: res.status, data, error: message };
+        description || (typeof data.message === 'string' ? data.message : `HTTP ${res.status}`);
+      return { ok: false, status: res.status, data, error: code ? `${code}: ${message}` : message };
     }
     return { ok: true, status: res.status, data, error: '' };
   } catch (error) {
@@ -145,7 +150,7 @@ export interface AsaasPayment {
 export async function createInvoice(
   env: AsaasEnv,
   input: AsaasPaymentInput,
-): Promise<{ ok: boolean; payment?: AsaasPayment; error?: string }> {
+): Promise<{ ok: boolean; payment?: AsaasPayment; error?: string; semCallback?: boolean }> {
   const payload: Record<string, unknown> = {
     customer: input.customerId,
     // UNDEFINED = Fatura hospedada: o comprador escolhe Pix, boleto ou cartao.
@@ -154,11 +159,6 @@ export async function createInvoice(
     dueDate: input.dueDate,
     externalReference: input.externalReference,
     description: input.description,
-    // `callback` so aceita successUrl e autoRedirect (documentacao da API).
-    callback: {
-      successUrl: input.successUrl,
-      autoRedirect: true,
-    },
     // O boleto continua pagavel por 2 dias apos o vencimento, dentro da
     // janela de reserva da peca.
     daysAfterDueDateToRegistrationCancellation: 2,
@@ -171,7 +171,24 @@ export async function createInvoice(
     payload.totalValue = input.value;
   }
 
-  const res = await request(env, 'POST', '/payments', payload);
+  // `callback` so aceita successUrl e autoRedirect (documentacao da API). O
+  // Asaas exige que o dominio da successUrl esteja cadastrado na conta; se
+  // nao estiver, a criacao e recusada — nesse caso criamos a Fatura sem o
+  // retorno automatico (o comprador volta pelo link da Fatura).
+  const comCallback: Record<string, unknown> = {
+    successUrl: input.successUrl,
+    autoRedirect: true,
+  };
+
+  let res = await request(env, 'POST', '/payments', { ...payload, callback: comCallback });
+  let semCallback = false;
+
+  if (!res.ok && /dom[ií]nio/i.test(res.error)) {
+    console.error('[asaas] dominio da successUrl nao cadastrado; criando a Fatura sem callback');
+    res = await request(env, 'POST', '/payments', payload);
+    semCallback = true;
+  }
+
   if (!res.ok) return { ok: false, error: res.error };
 
   const id = typeof res.data.id === 'string' ? res.data.id : undefined;
@@ -179,6 +196,7 @@ export async function createInvoice(
 
   return {
     ok: true,
+    semCallback,
     payment: {
       id,
       invoiceUrl: typeof res.data.invoiceUrl === 'string' ? res.data.invoiceUrl : null,
@@ -201,6 +219,26 @@ export async function getPaymentStatus(
   if (!res.ok) return null;
   const status = typeof res.data.status === 'string' ? res.data.status.toUpperCase() : '';
   return { status, paid: status === 'CONFIRMED' || status === 'RECEIVED' };
+}
+
+/**
+ * Confirma o pagamento de uma cobranca no **sandbox** (simulacao).
+ *
+ * No sandbox as cobrancas nao compensam sozinhas: e preciso confirmar o
+ * recebimento manualmente. A propria Asaas oferece este endpoint
+ * (`POST /v3/sandbox/payment/{id}/confirm`), que nao existe em producao.
+ */
+export async function confirmSandboxPayment(
+  env: AsaasEnv,
+  paymentId: string,
+): Promise<{ ok: boolean; status?: string; error?: string }> {
+  if ((env.ASAAS_ENVIRONMENT ?? 'sandbox').toLowerCase() !== 'sandbox') {
+    return { ok: false, error: 'confirmacao de pagamento so existe no sandbox' };
+  }
+  const res = await request(env, 'POST', `/sandbox/payment/${encodeURIComponent(paymentId)}/confirm`);
+  if (!res.ok) return { ok: false, error: res.error };
+  const status = typeof res.data.status === 'string' ? res.data.status : undefined;
+  return { ok: true, status };
 }
 
 /** Estorno total da cobranca. */

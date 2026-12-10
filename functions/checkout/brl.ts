@@ -18,7 +18,7 @@
  */
 
 import type { Env } from '../_lib/env';
-import { getPiece, insertOrder, releaseReservation, reservePiece } from '../_lib/db';
+import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece } from '../_lib/db';
 import { createCustomer, createInvoice, isValidCpfCnpj } from '../_lib/asaas';
 
 const CSRF_COOKIE = 'ashar_csrf';
@@ -312,6 +312,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (!cliente.ok || !cliente.id) {
     await releaseReservation(env.DB, piece.id, orderId, Date.now());
+    console.error('[asaas] createCustomer falhou:', cliente.error);
     return erro('Não conseguimos registrar seus dados no sistema de pagamentos. Tente novamente.', 502);
   }
 
@@ -328,6 +329,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (!cobranca.ok || !cobranca.payment?.invoiceUrl) {
     await releaseReservation(env.DB, piece.id, orderId, Date.now());
+    await markOrder(env.DB, orderId, 'expired');
+    console.error('[asaas] createInvoice falhou:', cobranca.error);
     return erro('Não conseguimos gerar a Fatura. Tente novamente em instantes.', 502);
   }
 
