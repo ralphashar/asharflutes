@@ -77,17 +77,17 @@ export interface AsaasCustomerInput {
   name: string;
   email: string;
   cpfCnpj: string;
+  /** Celular **sem** o codigo do pais (ex.: 11999999999). */
   mobilePhone: string;
-  address?: {
-    street?: string;
-    number?: string;
-    complement?: string;
-    neighborhood?: string;
-    postalCode?: string;
-    city?: string;
-    state?: string;
-    country?: string;
-  };
+  /** Logradouro. */
+  street?: string;
+  /** Numero do endereco — campo separado do logradouro. */
+  number?: string;
+  complement?: string;
+  /** Bairro. */
+  neighborhood?: string;
+  /** CEP. O Asaas usa o CEP para completar cidade e estado. */
+  postalCode?: string;
 }
 
 export interface AsaasCustomer {
@@ -98,13 +98,20 @@ export async function createCustomer(
   env: AsaasEnv,
   data: AsaasCustomerInput,
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
+  // Campos do cliente sao "flat" na API do Asaas: `address` e o logradouro,
+  // `addressNumber` o numero, `province` o bairro e `postalCode` o CEP.
+  // Com o CEP informado, o Asaas completa cidade e estado.
   const payload: Record<string, unknown> = {
     name: data.name,
     email: data.email,
     cpfCnpj: data.cpfCnpj,
     mobilePhone: data.mobilePhone,
   };
-  if (data.address) payload.address = data.address;
+  if (data.street) payload.address = data.street;
+  if (data.number) payload.addressNumber = data.number;
+  if (data.complement) payload.complement = data.complement;
+  if (data.neighborhood) payload.province = data.neighborhood;
+  if (data.postalCode) payload.postalCode = data.postalCode;
 
   const res = await request(env, 'POST', '/customers', payload);
   if (!res.ok) return { ok: false, error: res.error };
@@ -127,7 +134,6 @@ export interface AsaasPaymentInput {
   /** Numero maximo de parcelas oferecidas na Fatura (1..12). */
   installmentCount: number;
   successUrl: string;
-  cancelUrl: string;
 }
 
 export interface AsaasPayment {
@@ -145,18 +151,24 @@ export async function createInvoice(
     // UNDEFINED = Fatura hospedada: o comprador escolhe Pix, boleto ou cartao.
     billingType: 'UNDEFINED',
     value: input.value,
-    totalValue: input.value,
     dueDate: input.dueDate,
     externalReference: input.externalReference,
     description: input.description,
+    // `callback` so aceita successUrl e autoRedirect (documentacao da API).
     callback: {
       successUrl: input.successUrl,
-      cancelUrl: input.cancelUrl,
       autoRedirect: true,
     },
+    // O boleto continua pagavel por 2 dias apos o vencimento, dentro da
+    // janela de reserva da peca.
+    daysAfterDueDateToRegistrationCancellation: 2,
   };
   if (input.installmentCount > 1) {
+    // Parcelado: `installmentCount` + APENAS um entre `installmentValue` e
+    // `totalValue`. Com `totalValue`, o Asaas calcula as parcelas e joga a
+    // diferenca de arredondamento na ultima.
     payload.installmentCount = input.installmentCount;
+    payload.totalValue = input.value;
   }
 
   const res = await request(env, 'POST', '/payments', payload);

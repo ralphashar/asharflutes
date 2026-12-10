@@ -117,7 +117,7 @@ function valida(c: FormFields): string | null {
   if (c.phone.length < 10) return 'Informe um telefone com DDD.';
   if (!c.street || !c.number) return 'Informe o endereço (logradouro e número).';
   if (c.postalCode.length !== 8) return 'Informe o CEP com 8 dígitos.';
-  if (!c.city || !c.state) return 'Informe cidade e estado.';
+  // Cidade e estado sao opcionais: o Asaas completa os dois pelo CEP.
   return null;
 }
 
@@ -164,8 +164,8 @@ function pagina(
         <label>CPF ou CNPJ
           <input name="cpf_cnpj" inputmode="numeric" required value="${v.cpfCnpj ?? ''}">
         </label>
-        <label>Telefone (com DDD)
-          <input name="phone" inputmode="tel" required value="${v.phone ?? ''}">
+        <label>Telefone (com DDD, <strong>sem o código do país</strong>)
+          <input name="phone" inputmode="tel" required value="${v.phone ?? ''}" placeholder="11999999999">
         </label>
       </div>
     </fieldset>
@@ -185,19 +185,19 @@ function pagina(
           <input name="neighborhood" required value="${v.neighborhood ?? ''}">
         </label>
         <label>CEP
-          <input name="postal_code" inputmode="numeric" required value="${v.postalCode ?? ''}">
+          <input name="postal_code" inputmode="numeric" required value="${v.postalCode ?? ''}" placeholder="01001000">
         </label>
         <label>Cidade
-          <input name="city" required value="${v.city ?? ''}">
+          <input name="city" value="${v.city ?? ''}">
         </label>
         <label>Estado (UF)
-          <input name="state" maxlength="2" required value="${v.state ?? ''}">
+          <input name="state" maxlength="2" value="${v.state ?? ''}">
         </label>
         <label>País (sigla)
           <input name="country" maxlength="3" value="${v.country ?? 'BRA'}">
         </label>
       </div>
-      <p class="obs">O endereço de entrega é separado do endereço de cobrança do cartão — a Fatura do Asaas permite informar os dois.</p>
+      <p class="obs">O CEP é o que o Asaas usa para completar cidade e estado; o número do endereço vai em campo separado, como ele exige. O endereço de entrega é diferente do endereço de cobrança do cartão — a Fatura permite informar os dois.</p>
     </fieldset>
     <button type="submit">Ir para a Fatura segura</button>
   </form>
@@ -303,16 +303,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     email: campos.email,
     cpfCnpj: campos.cpfCnpj,
     mobilePhone: campos.phone,
-    address: {
-      street: campos.street,
-      number: campos.number,
-      complement: campos.complement,
-      neighborhood: campos.neighborhood,
-      postalCode: campos.postalCode,
-      city: campos.city,
-      state: campos.state,
-      country: campos.country,
-    },
+    street: campos.street,
+    number: campos.number,
+    complement: campos.complement,
+    neighborhood: campos.neighborhood,
+    postalCode: campos.postalCode,
   });
 
   if (!cliente.ok || !cliente.id) {
@@ -329,7 +324,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     description: `Flauta Ashar Opus #${piece.id}`,
     installmentCount: 12,
     successUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}`,
-    cancelUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}&cancelado=1`,
   });
 
   if (!cobranca.ok || !cobranca.payment?.invoiceUrl) {
