@@ -12,7 +12,7 @@
 import type { Env } from '../../_lib/env';
 import { json, readJson } from '../../_lib/env';
 import { requireAdmin } from '../../_lib/admin-auth';
-import { getOrder, markOrder } from '../../_lib/db';
+import { getOrder, markOrder, releaseSoldPiece } from '../../_lib/db';
 import { retrieveCheckoutSession } from '../../_lib/stripe';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
@@ -56,5 +56,19 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   await markOrder(env.DB, orderId, 'refunded', paymentIntent);
-  return json({ ok: true, order_status: 'refunded' });
+
+  // Pedido `paid` significa que a venda foi fechada por ESTE pedido: a peca
+  // saiu do acervo e o dinheiro voltou, entao ela volta para a vitrine.
+  // Em `paid_pending_review` a peca e de outra pessoa e nao e tocada.
+  let pecaLiberada = false;
+  if (order.status === 'paid') {
+    pecaLiberada = await releaseSoldPiece(env.DB, order.piece_id, Date.now());
+  }
+
+  return json({
+    ok: true,
+    order_status: 'refunded',
+    piece_id: order.piece_id,
+    piece_released: pecaLiberada,
+  });
 };

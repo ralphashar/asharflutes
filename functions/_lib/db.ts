@@ -276,6 +276,51 @@ export async function getOrdersByIds(
 }
 
 /**
+ * Pedidos com os dados da peca (do mais novo para o mais antigo).
+ *
+ * O JOIN e LEFT: um pedido continua na lista mesmo que a peca tenha sido
+ * apagada ou trocada de estado — o historico de venda nao pode sumir junto
+ * com a peca.
+ */
+export interface OrderListRow extends OrderRow {
+  piece_title: string | null;
+  piece_type_label: string | null;
+  piece_status: string | null;
+  checkout_link: string | null;
+  retorno: string | null;
+}
+
+export async function listOrders(db: D1Database, limit = 100): Promise<OrderListRow[]> {
+  const { results } = await db
+    .prepare(
+      'SELECT o.id, o.piece_id, o.currency, o.amount, o.gateway, o.gateway_ref, o.status, o.expires_at, ' +
+        'o.created_at, o.payment_intent, o.customer_email, o.customer_name, o.customer_phone, ' +
+        'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, ' +
+        'p.title_pt AS piece_title, p.type_label AS piece_type_label, p.status AS piece_status ' +
+        'FROM orders o LEFT JOIN pieces p ON p.id = o.piece_id ' +
+        'ORDER BY o.created_at DESC LIMIT ?1',
+    )
+    .bind(limit)
+    .all<OrderListRow>();
+  return results ?? [];
+}
+
+/**
+ * Devolve ao acervo uma peca que foi vendida por um pedido agora estornado.
+ * So age em peca `sold`: peca reservada ou indisponivel nao e tocada.
+ */
+export async function releaseSoldPiece(db: D1Database, pieceId: string, nowMs: number): Promise<boolean> {
+  const result = await db
+    .prepare(
+      "UPDATE pieces SET status = 'available', reserved_until = NULL, order_id = NULL, updated_at = ?2 " +
+        "WHERE id = ?1 AND status = 'sold'",
+    )
+    .bind(pieceId, nowMs)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
  * Grava os dados do comprador coletados pelo gateway (nome, e-mail, telefone,
  * endereco de entrega e de faturamento). Vem do webhook, nunca do navegador.
  */

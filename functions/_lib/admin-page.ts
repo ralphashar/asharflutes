@@ -109,6 +109,147 @@ const PANEL_SCRIPT = `
   }
 
   var pieces = [];
+  var orders = [];
+
+  var STATUS_PT = {
+    pending: 'pagamento em andamento',
+    paid: 'pago',
+    paid_pending_review: 'pago — fora da reserva',
+    expired: 'expirado',
+    refunded: 'estornado'
+  };
+
+  function rotuloStatus(status) {
+    return STATUS_PT[status] || status;
+  }
+
+  function dataHora(ms) {
+    if (!ms) return '—';
+    var d = new Date(Number(ms));
+    var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+    return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function moeda(amount, currency) {
+    var valor = Number(amount) / 100;
+    var simbolo = currency === 'brl' ? 'R$ ' : (currency === 'eur' ? '€' : '$');
+    return simbolo + valor.toFixed(2) + ' ' + String(currency || '').toUpperCase();
+  }
+
+  function renderOrders() {
+    var body = $('orders-body');
+    body.textContent = '';
+    if (!orders.length) {
+      var empty = document.createElement('tr');
+      var td = cell(empty, 'Nenhum pedido ainda.');
+      td.colSpan = 7;
+      td.className = 'muted';
+      body.appendChild(empty);
+      return;
+    }
+    orders.forEach(function (o) {
+      var row = document.createElement('tr');
+
+      var pedido = document.createElement('td');
+      pedido.textContent = o.id;
+      if (o.gateway_ref) {
+        var ref = document.createElement('div');
+        ref.className = 'muted';
+        ref.textContent = o.gateway + ' · ' + o.gateway_ref.slice(0, 12) + '…';
+        pedido.appendChild(ref);
+      }
+      var quando = document.createElement('div');
+      quando.className = 'muted';
+      quando.textContent = dataHora(o.created_at);
+      pedido.appendChild(quando);
+      row.appendChild(pedido);
+
+      var peca = document.createElement('td');
+      peca.textContent = '#' + o.piece_id + (o.piece_title ? ' · ' + o.piece_title : '');
+      if (o.piece_status) {
+        var st = document.createElement('div');
+        st.className = 'muted';
+        st.textContent = 'peça: ' + o.piece_status;
+        peca.appendChild(st);
+      }
+      row.appendChild(peca);
+
+      var comprador = document.createElement('td');
+      comprador.textContent = o.customer_name || '—';
+      if (o.customer_email) {
+        var mail = document.createElement('div');
+        mail.className = 'muted';
+        mail.textContent = o.customer_email;
+        comprador.appendChild(mail);
+      }
+      if (o.customer_phone) {
+        var fone = document.createElement('div');
+        fone.className = 'muted';
+        fone.textContent = o.customer_phone;
+        comprador.appendChild(fone);
+      }
+      row.appendChild(comprador);
+
+      cell(row, moeda(o.amount, o.currency));
+
+      var status = document.createElement('td');
+      status.textContent = rotuloStatus(o.status);
+      row.appendChild(status);
+
+      var entrega = document.createElement('td');
+      if (o.shipping_address && o.shipping_address.length) {
+        o.shipping_address.forEach(function (linha) {
+          var div = document.createElement('div');
+          div.textContent = linha;
+          entrega.appendChild(div);
+        });
+      } else {
+        entrega.textContent = '—';
+        entrega.className = 'muted';
+      }
+      if (o.checkout_link) {
+        var tela = document.createElement('a');
+        tela.href = o.checkout_link;
+        tela.textContent = 'tela de pagamento';
+        tela.target = '_blank';
+        tela.rel = 'noopener';
+        entrega.appendChild(document.createElement('br'));
+        entrega.appendChild(tela);
+      }
+      row.appendChild(entrega);
+
+      var actions = document.createElement('td');
+      if (o.status === 'paid' || o.status === 'paid_pending_review') {
+        var back = document.createElement('button');
+        back.type = 'button';
+        back.textContent = 'Estornar';
+        back.addEventListener('click', function () { refundOrder(o); });
+        actions.appendChild(back);
+      }
+      row.appendChild(actions);
+
+      body.appendChild(row);
+    });
+  }
+
+  async function refundOrder(o) {
+    if (!confirm('Estornar o pagamento do pedido ' + o.id + '? A devolução é definitiva.')) return;
+    say('orders-msg', 'Estornando…');
+    var res = await api('/api/admin/refund', 'POST', { order_id: o.id });
+    if (!res.ok) { say('orders-msg', res.data.error || 'Falha ao estornar.', 'error'); return; }
+    var extra = res.data.piece_released ? ' A peça #' + o.piece_id + ' voltou para a vitrine.' : '';
+    say('orders-msg', 'Pagamento estornado.' + extra, 'ok');
+    await loadOrders();
+    await loadPieces();
+  }
+
+  async function loadOrders() {
+    var res = await api('/api/admin/orders', 'GET');
+    if (!res.ok) { say('orders-msg', 'Não foi possível carregar os pedidos.', 'error'); return; }
+    orders = res.data.orders || [];
+    renderOrders();
+  }
 
   function renderList() {
     var body = $('pieces-body');
@@ -380,6 +521,7 @@ const PANEL_SCRIPT = `
 
   loadSpread();
   loadPieces();
+  loadOrders();
 })();
 `;
 
@@ -503,6 +645,20 @@ export function panelPage(): string {
     <p class="msg" id="list-msg"></p>
     <p class="muted">O painel não apaga peças. Para tirar da vitrine use o status <strong>hidden</strong>;
       para registrar venda manual, <strong>sold</strong>.</p>
+  </section>
+
+  <section>
+    <h2>Pedidos</h2>
+    <table>
+      <thead>
+        <tr><th>Pedido</th><th>Peça</th><th>Comprador</th><th>Valor</th><th>Status</th><th>Entrega</th><th></th></tr>
+      </thead>
+      <tbody id="orders-body"></tbody>
+    </table>
+    <p class="msg" id="orders-msg"></p>
+    <p class="muted">Todo pedido fica listado aqui, mesmo depois da venda fechar — é aqui que estão o nome e o
+      endereço do comprador. O estorno é manual: devolve o dinheiro e, se a venda tinha sido fechada por este
+      pedido, a peça volta para a vitrine.</p>
   </section>
 </main>
 <script>${PANEL_SCRIPT}</script>
