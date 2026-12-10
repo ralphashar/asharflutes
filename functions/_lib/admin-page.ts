@@ -128,6 +128,28 @@ const PANEL_SCRIPT = `
       cell(row, p.title_pt);
       cell(row, 'R$ ' + Number(p.price_brl_reais).toFixed(2));
       cell(row, p.status);
+      var pedido = document.createElement('td');
+      if (p.pedido) {
+        pedido.textContent = p.pedido.customer_name || p.pedido.customer_email || p.pedido.id;
+        if (p.pedido.checkout_link) {
+          var tela = document.createElement('a');
+          tela.href = p.pedido.checkout_link;
+          tela.textContent = 'tela de pagamento';
+          tela.target = '_blank';
+          tela.rel = 'noopener';
+          pedido.appendChild(document.createElement('br'));
+          pedido.appendChild(tela);
+        }
+        if (p.pedido.retorno === 'sem') {
+          var aviso = document.createElement('div');
+          aviso.className = 'muted';
+          aviso.textContent = 'sem retorno automático (domínio não cadastrado)';
+          pedido.appendChild(aviso);
+        }
+      } else {
+        pedido.textContent = '—';
+      }
+      row.appendChild(pedido);
       var video = document.createElement('td');
       if (p.video_key) {
         var link = document.createElement('a');
@@ -464,7 +486,7 @@ export function panelPage(): string {
     <h2>Peças</h2>
     <table>
       <thead>
-        <tr><th>Nº</th><th>Tipo</th><th>Título</th><th>Valor</th><th>Status</th><th>Vídeo</th><th></th></tr>
+        <tr><th>Nº</th><th>Tipo</th><th>Título</th><th>Valor</th><th>Status</th><th>Pedido</th><th>Vídeo</th><th></th></tr>
       </thead>
       <tbody id="pieces-body"></tbody>
     </table>

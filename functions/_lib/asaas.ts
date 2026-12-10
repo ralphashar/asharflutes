@@ -241,6 +241,109 @@ export async function confirmSandboxPayment(
   return { ok: true, status };
 }
 
+/* ------------------------------------------------------------------ */
+/* Checkout (tela de pagamento hospedada)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * PNG 1x1 transparente, em base64.
+ *
+ * O item do Checkout exige `imageBase64`. As pecas ainda nao tem foto (a
+ * vitrine mostra video), entao usamos uma imagem neutra em vez de inventar
+ * uma. Quando houver foto da peca, e so trocar esta constante pelo base64
+ * da imagem real.
+ */
+const IMAGEM_NEUTRA_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+export interface AsaasCheckoutInput {
+  customerId: string;
+  externalReference: string;
+  itemName: string;
+  itemDescription: string;
+  /** Valor do item em reais. */
+  itemValue: number;
+  /** Parcelas maxima oferecidas ao comprador. */
+  maxInstallmentCount: number;
+  /** Minutos ate o Checkout expirar. */
+  minutesToExpire: number;
+  successUrl: string;
+  cancelUrl: string;
+  expiredUrl: string;
+  /** Formas de pagamento liberadas (apenas `PIX` e `CREDIT_CARD`). */
+  billingTypes: string[];
+}
+
+export interface AsaasCheckout {
+  id: string;
+  link: string;
+  /** `true` quando o retorno automatico ficou de fora (dominio nao cadastrado). */
+  semRetorno: boolean;
+}
+
+/**
+ * Cria o Checkout hospedado do Asaas — a tela onde o comprador paga.
+ *
+ * Restricoes travadas **na API**, e nao na configuracao da conta:
+ *   - `billingTypes`: apenas `PIX` e `CREDIT_CARD` (o enum nao tem boleto,
+ *     portanto a Fatura nao pode oferecer boleto);
+ *   - `chargeTypes`: `DETACHED` (a vista) e `INSTALLMENT` (parcelado);
+ *   - `installment.maxInstallmentCount`: teto de parcelas.
+ */
+export async function createCheckoutSession(
+  env: AsaasEnv,
+  input: AsaasCheckoutInput,
+): Promise<{ ok: boolean; checkout?: AsaasCheckout; error?: string }> {
+  const payload: Record<string, unknown> = {
+    billingTypes: input.billingTypes,
+    chargeTypes: ['DETACHED', 'INSTALLMENT'],
+    installment: { maxInstallmentCount: input.maxInstallmentCount },
+    customer: input.customerId,
+    externalReference: input.externalReference,
+    items: [
+      {
+        name: input.itemName,
+        description: input.itemDescription,
+        quantity: 1,
+        value: input.itemValue,
+        imageBase64: IMAGEM_NEUTRA_BASE64,
+      },
+    ],
+    minutesToExpire: input.minutesToExpire,
+  };
+
+  const callback = {
+    successUrl: input.successUrl,
+    cancelUrl: input.cancelUrl,
+    expiredUrl: input.expiredUrl,
+  };
+
+  let res = await request(env, 'POST', '/checkouts', { ...payload, callback });
+  let semRetorno = false;
+
+  if (!res.ok && /dom[ií]nio/i.test(res.error)) {
+    // O dominio da callback nao esta cadastrado na conta: criamos o Checkout
+    // sem o retorno automatico em vez de falhar a venda.
+    console.error('[asaas] dominio da callback nao cadastrado; criando o Checkout sem callback');
+    res = await request(env, 'POST', '/checkouts', payload);
+    semRetorno = true;
+  }
+
+  if (!res.ok) return { ok: false, error: res.error };
+
+  const id = typeof res.data.id === 'string' ? res.data.id : undefined;
+  const link = typeof res.data.link === 'string' ? res.data.link : undefined;
+  if (!id || !link) return { ok: false, error: 'Asaas nao devolveu o link do Checkout' };
+
+  return { ok: true, checkout: { id, link, semRetorno } };
+}
+
+/** Cancela o Checkout (o comprador abandonou a tela). */
+export async function cancelCheckout(env: AsaasEnv, checkoutId: string): Promise<boolean> {
+  const res = await request(env, 'DELETE', `/checkouts/${encodeURIComponent(checkoutId)}`);
+  return res.ok;
+}
+
 /** Estorno total da cobranca. */
 export async function refundPayment(env: AsaasEnv, paymentId: string): Promise<boolean> {
   const res = await request(env, 'POST', `/payments/${encodeURIComponent(paymentId)}/refund`);

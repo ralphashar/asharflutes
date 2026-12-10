@@ -23,8 +23,16 @@ CHECKOUT_STRIPE = "on"
 CHECKOUT_ASAAS = "on"
 # Ambiente do Asaas: 'sandbox' (padrao) ou 'production'.
 ASAAS_ENVIRONMENT = "sandbox"
-# Dias que a peca fica reservada aguardando o pagamento da Fatura.
-ASAAS_HOLD_DAYS = "3"
+# Formas de pagamento liberadas no Checkout do Asaas (so PIX e CREDIT_CARD).
+# O Pix exige uma chave Pix cadastrada na conta do Asaas.
+# TEMPORARIO: so cartao, enquanto a chave Pix da conta nao existir. Voltar para
+# "PIX,CREDIT_CARD" assim que a chave for criada (exige novo deploy: o Pages
+# congela as variaveis no deploy).
+ASAAS_BILLING_TYPES = "CREDIT_CARD"
+# Parcelas maxima oferecidas ao comprador no Checkout do Asaas (Pix ou cartao).
+ASAAS_MAX_INSTALLMENTS = "6"
+# Minutos ate o Checkout do Asaas expirar (a peca fica reservada ate la + 2h).
+ASAAS_CHECKOUT_MINUTES = "1440"
 
 [[d1_databases]]
 binding = "DB"

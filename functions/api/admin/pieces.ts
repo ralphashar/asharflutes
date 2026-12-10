@@ -175,6 +175,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
               customer_name: pedido.customer_name,
               shipping_address: pedido.shipping_address,
               gateway_ref: pedido.gateway_ref,
+              checkout_link: (pedido as unknown as { checkout_link?: string | null }).checkout_link ?? null,
+              retorno: (pedido as unknown as { retorno?: string | null }).retorno ?? null,
             }
           : null,
       };

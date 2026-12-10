@@ -29,8 +29,12 @@ export interface Env {
   ASAAS_WEBHOOK_TOKEN?: string;
   /** 'sandbox' (padrao) ou 'production'. */
   ASAAS_ENVIRONMENT?: string;
-  /** Dias que a peca fica reservada aguardando o pagamento da Fatura. */
-  ASAAS_HOLD_DAYS?: string;
+  /** Parcelas maxima oferecidas no Checkout do Asaas. */
+  ASAAS_MAX_INSTALLMENTS?: string;
+  /** Formas de pagamento do Checkout: `PIX,CREDIT_CARD`. */
+  ASAAS_BILLING_TYPES?: string;
+  /** Minutos ate o Checkout do Asaas expirar. */
+  ASAAS_CHECKOUT_MINUTES?: string;
   /** 'off' desliga o checkout em BRL (rollback). */
   CHECKOUT_ASAAS?: string;
 

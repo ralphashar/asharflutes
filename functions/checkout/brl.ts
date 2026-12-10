@@ -10,7 +10,7 @@
  * nao ha cambio em BRL.
  *
  * GET  /checkout/brl?peca=042  -> formulario
- * POST /checkout/brl            -> cria cliente + cobranca e leva para a Fatura
+ * POST /checkout/brl            -> cria cliente + Checkout e leva para a tela
  *
  * A reserva da peca acontece antes da cobranca (uma instrucao condicional no
  * D1). Se qualquer passo da Asaas falhar, a reserva e devolvida e nada fica
@@ -19,7 +19,7 @@
 
 import type { Env } from '../_lib/env';
 import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece } from '../_lib/db';
-import { createCustomer, createInvoice, isValidCpfCnpj } from '../_lib/asaas';
+import { createCheckoutSession, createCustomer, isValidCpfCnpj } from '../_lib/asaas';
 
 const CSRF_COOKIE = 'ashar_csrf';
 
@@ -55,13 +55,6 @@ function reais(centavos: number): string {
 
 function somenteDigitos(valor: string): string {
   return valor.replace(/\D+/g, '');
-}
-
-/** Data de vencimento (America/Sao_Paulo) em `YYYY-MM-DD`, N dias a frente. */
-function dataVencimento(diasAhead: number): string {
-  const agoraBrasilia = new Date(Date.now() - 3 * 60 * 60 * 1000);
-  const alvo = new Date(agoraBrasilia.getTime() + diasAhead * 24 * 60 * 60 * 1000);
-  return alvo.toISOString().slice(0, 10);
 }
 
 function novoToken(): string {
@@ -280,8 +273,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const orderId = `ASHAR-${piece.id}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-  const holdDays = Number(env.ASAAS_HOLD_DAYS ?? '3');
-  const expiresAt = Date.now() + (Math.max(1, holdDays) * 24 * 60 * 60 * 1000);
+
+  // Restricoes do checkout, travadas na API do Asaas:
+  //   - formas de pagamento: apenas PIX e CREDIT_CARD (o enum nao tem boleto);
+  //   - parcelas: no maximo `maxParcelas` (6 por padrao).
+  const maxParcelas = Math.min(12, Math.max(1, Number(env.ASAAS_MAX_INSTALLMENTS ?? '6')));
+  const minutosCheckout = Math.min(1440, Math.max(10, Number(env.ASAAS_CHECKOUT_MINUTES ?? '1440')));
+  // A API do Asaas so aceita `PIX` e `CREDIT_CARD` — boleto nao entra na lista.
+  // Por padrao, os dois; o Pix exige uma chave Pix cadastrada na conta.
+  const formasPagamento = String(env.ASAAS_BILLING_TYPES ?? 'PIX,CREDIT_CARD')
+    .split(',')
+    .map((v) => v.trim().toUpperCase())
+    .filter((v) => v === 'PIX' || v === 'CREDIT_CARD');
+  if (formasPagamento.length === 0) formasPagamento.push('CREDIT_CARD');
+
+  // A peca fica reservada enquanto o Checkout estiver valido, mais 2 horas de
+  // folga para o webhook chegar.
+  const expiresAt = Date.now() + ((minutosCheckout + 120) * 60 * 1000);
 
   const reservado = await reservePiece(env.DB, piece.id, orderId, expiresAt, Date.now());
   if (!reservado) {
@@ -317,24 +325,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const origin = new URL(request.url).origin;
-  const cobranca = await createInvoice(env, {
+  const checkout = await createCheckoutSession(env, {
     customerId: cliente.id,
-    value: piece.price_brl / 100,
-    dueDate: dataVencimento(1),
     externalReference: orderId,
-    description: `Flauta Ashar Opus #${piece.id}`,
-    installmentCount: 12,
+    itemName: `Flauta Ashar Opus #${piece.id}`,
+    itemDescription: [piece.type_label, piece.length, piece.tuning].filter(Boolean).join(' · '),
+    itemValue: piece.price_brl / 100,
+    maxInstallmentCount: maxParcelas,
+    minutesToExpire: minutosCheckout,
+    billingTypes: formasPagamento,
     successUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}`,
+    cancelUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}&cancelado=1`,
+    expiredUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}&cancelado=1`,
   });
 
-  if (!cobranca.ok || !cobranca.payment?.invoiceUrl) {
+  if (!checkout.ok || !checkout.checkout) {
     await releaseReservation(env.DB, piece.id, orderId, Date.now());
     await markOrder(env.DB, orderId, 'expired');
-    console.error('[asaas] createInvoice falhou:', cobranca.error);
-    return erro('Não conseguimos gerar a Fatura. Tente novamente em instantes.', 502);
+    console.error('[asaas] createCheckout falhou:', checkout.error);
+    return erro('Não conseguimos gerar a tela de pagamento. Tente novamente em instantes.', 502);
   }
 
-  await env.DB.prepare('UPDATE orders SET gateway_ref = ?2 WHERE id = ?1').bind(orderId, cobranca.payment.id).run();
+  await env.DB.prepare(
+    'UPDATE orders SET gateway_ref = ?2, checkout_link = ?3, retorno = ?4 WHERE id = ?1',
+  )
+    .bind(orderId, checkout.checkout.id, checkout.checkout.link, checkout.checkout.semRetorno ? 'sem' : 'auto')
+    .run();
   await env.DB.prepare(
     'UPDATE orders SET customer_email = ?2, customer_name = ?3, customer_phone = ?4, shipping_address = ?5 WHERE id = ?1',
   )
@@ -358,6 +374,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   return new Response(null, {
     status: 303,
-    headers: { ...HEADERS, location: cobranca.payment.invoiceUrl },
+    headers: { ...HEADERS, location: checkout.checkout.link },
   });
 };

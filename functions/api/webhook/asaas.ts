@@ -7,13 +7,19 @@
  * autenticacao.
  *
  * Eventos tratados:
- *   PAYMENT_CONFIRMED / PAYMENT_RECEIVED -> a peca vira `sold` (ou o pedido
- *                                            fica em conferencia, sem estorno automatico)
- *   PAYMENT_DELETED / PAYMENT_OVERDUE    -> a peca volta ao acervo
- *   PAYMENT_REFUNDED                     -> pagamento devolvido; a peca volta
+ *   CHECKOUT_PAID              -> a peca vira `sold` (ou o pedido fica em
+ *                                 conferencia, sem estorno automatico)
+ *   CHECKOUT_CANCELED/EXPIRED  -> a peca volta ao acervo
+ *   PAYMENT_CONFIRMED/RECEIVED -> idem (a cobranca criada pelo Checkout)
+ *   PAYMENT_DELETED/OVERDUE    -> a peca volta ao acervo
+ *   PAYMENT_REFUNDED           -> pagamento devolvido; a peca volta
  *
  * O pedido e localizado pelo `externalReference`, que gravamos como o id do
- * nosso pedido (ASHAR-042-XXXXXXXX).
+ * nosso pedido (ASHAR-042-XXXXXXXX) — tanto no Checkout quanto na cobranca.
+ *
+ * Idempotencia: a chave e o `id` do evento (documentacao do Asaas: "Utilize-o
+ * para idempotencia"). A entrega e at-least-once, entao o mesmo evento pode
+ * chegar mais de uma vez.
  */
 
 import type { Env } from '../../_lib/env';
@@ -29,13 +35,18 @@ import { timingSafeEqual } from '../../_lib/gate';
 interface AsaasEvent {
   id?: string;
   event?: string;
+  checkout?: {
+    id?: string;
+    status?: string;
+    externalReference?: string;
+    customer?: string;
+    items?: { name?: string; value?: number; quantity?: number }[];
+  };
   payment?: {
     id?: string;
     externalReference?: string;
     status?: string;
     value?: number;
-    billingType?: string;
-    dueDate?: string;
     customer?: string;
   };
 }
@@ -63,23 +74,28 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const evento = String(payload.event ?? '').toUpperCase();
-  const payment = payload.payment;
-  if (!evento || !payment?.id) return json({ error: 'evento incompleto' }, 400);
+  if (!evento) return json({ error: 'evento sem nome' }, 400);
 
-  const orderId = String(payment.externalReference ?? '').trim();
+  const checkout = payload.checkout;
+  const payment = payload.payment;
+  const objeto = checkout ?? payment;
+  if (!objeto?.id) return json({ error: 'evento sem objeto' }, 400);
+
+  const orderId = String(objeto.externalReference ?? '').trim();
   if (!orderId.startsWith('ASHAR-')) {
     // Evento de outra integracao (ou sem pedido nosso): aceito e ignorado.
     return json({ received: true, ignored: 'sem_pedido' });
   }
 
-  // Idempotencia: o par (pagamento, evento) so produz efeito uma vez.
-  const chave = `${payment.id}:${evento}`;
+  // Chave de idempotencia: o id do evento, quando vem; senao o par
+  // (objeto, evento).
+  const chave = String(payload.id ?? '').trim() || `${objeto.id}:${evento}`;
   const isNew = await registerWebhookEvent(
     env.DB,
     chave,
     'asaas',
     evento,
-    JSON.stringify({ payment_id: payment.id, order_id: orderId }),
+    JSON.stringify({ objeto_id: objeto.id, order_id: orderId }),
     Date.now(),
   );
   if (!isNew) return json({ received: true, duplicate: true });
@@ -87,7 +103,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const pieceId = orderId.split('-')[1] ?? '';
   const now = Date.now();
 
-  if (evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED') {
+  if (evento === 'CHECKOUT_PAID' || evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED') {
     const sold = pieceId ? await confirmSale(env.DB, pieceId, orderId, now) : false;
     if (sold) {
       await markOrder(env.DB, orderId, 'paid');
@@ -99,7 +115,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return json({ received: true, sold });
   }
 
-  if (evento === 'PAYMENT_DELETED' || evento === 'PAYMENT_OVERDUE' || evento === 'PAYMENT_CANCELLED') {
+  if (
+    evento === 'CHECKOUT_CANCELED' ||
+    evento === 'CHECKOUT_EXPIRED' ||
+    evento === 'PAYMENT_DELETED' ||
+    evento === 'PAYMENT_OVERDUE' ||
+    evento === 'PAYMENT_CANCELLED'
+  ) {
     if (pieceId) await releaseReservation(env.DB, pieceId, orderId, now);
     await markOrder(env.DB, orderId, 'expired');
     return json({ received: true, released: true });
