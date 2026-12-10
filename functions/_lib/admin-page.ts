@@ -1,0 +1,479 @@
+/**
+ * Paginas do painel admin — Onda 1' (2026-12-09).
+ *
+ * Fica em `_lib/` (e nao em `functions/admin/`) para que a rota de login nao
+ * precise importar outra rota. Nao exporta `onRequest*`: nao cria rota.
+ *
+ * Seguranca: nenhum dado do banco e interpolado no HTML pelo servidor. As pecas
+ * chegam por `/api/admin/pieces` e sao escritas no DOM com `textContent`, entao
+ * um texto de peca com marcação nao vira HTML.
+ */
+
+export const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-robots-tag': 'noindex, nofollow',
+  'referrer-policy': 'no-referrer',
+};
+
+const STYLE = `
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141414; color: #e8e2d6; font: 15px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+           padding: 1rem 1.5rem; border-bottom: 1px solid #2c2a26; }
+  h1 { font-size: 1.05rem; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: #d9a95c; }
+  h2 { font-size: .95rem; margin: 0 0 .75rem; letter-spacing: .06em; text-transform: uppercase; color: #d9a95c; }
+  main { max-width: 70rem; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
+  section { background: #1c1b19; border: 1px solid #2c2a26; border-radius: 12px; padding: 1.25rem; }
+  label { display: grid; gap: .3rem; font-size: .8rem; color: #a9a294; margin-bottom: .75rem; }
+  input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px; border: 1px solid #3a3732;
+                            background: #121110; color: #e8e2d6; font: inherit; }
+  textarea { min-height: 5rem; resize: vertical; }
+  button { padding: .55rem .9rem; border-radius: 8px; border: 1px solid #3a3732; background: #24221f;
+           color: #e8e2d6; font: inherit; cursor: pointer; }
+  button.primary { background: #d9a95c; border-color: #d9a95c; color: #17150f; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: progress; }
+  .row { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .msg { font-size: .82rem; color: #a9a294; min-height: 1.2rem; margin: .5rem 0 0; }
+  .msg.error { color: #e88b7d; }
+  .msg.ok { color: #8fd0a0; }
+  fieldset { border: 1px solid #2c2a26; border-radius: 10px; margin: 0 0 .75rem; padding: .9rem; }
+  legend { font-size: .78rem; color: #d9a95c; text-transform: uppercase; letter-spacing: .08em; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid #2c2a26; vertical-align: top; }
+  th { color: #a9a294; font-weight: 500; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  .login { max-width: 22rem; margin: 4rem auto; }
+  .muted { color: #7d776b; font-size: .8rem; }
+  a { color: #d9a95c; }
+`;
+
+export function loginPage(error?: string): string {
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel — Ashar Flutes</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main class="login">
+  <section>
+    <h2>Painel Ashar Flutes</h2>
+    <form method="post" action="/admin/login">
+      <label>Chave do painel
+        <input type="password" name="key" autocomplete="current-password" required>
+      </label>
+      <div class="actions"><button class="primary" type="submit">Entrar</button></div>
+      ${error ? `<p class="msg error">${error}</p>` : ''}
+    </form>
+  </section>
+</main>
+</body>
+</html>`;
+}
+
+const PANEL_SCRIPT = `
+(function () {
+  var HEADERS = { 'x-admin-request': '1', 'content-type': 'application/json' };
+  var LANGS = ['en', 'fr', 'es', 'it'];
+
+  function $(id) { return document.getElementById(id); }
+
+  function say(id, text, kind) {
+    var node = $(id);
+    node.textContent = text || '';
+    node.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+
+  async function api(path, method, body) {
+    var res = await fetch(path, {
+      method: method,
+      headers: HEADERS,
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store'
+    });
+    var data = {};
+    try { data = await res.json(); } catch (e) { data = {}; }
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  function cell(row, text) {
+    var td = document.createElement('td');
+    td.textContent = text == null ? '' : String(text);
+    row.appendChild(td);
+    return td;
+  }
+
+  var pieces = [];
+
+  function renderList() {
+    var body = $('pieces-body');
+    body.textContent = '';
+    if (!pieces.length) {
+      var empty = document.createElement('tr');
+      var td = cell(empty, 'Nenhuma peça cadastrada.');
+      td.colSpan = 7;
+      td.className = 'muted';
+      body.appendChild(empty);
+      return;
+    }
+    pieces.forEach(function (p) {
+      var row = document.createElement('tr');
+      cell(row, p.id);
+      cell(row, p.type_label);
+      cell(row, p.title_pt);
+      cell(row, 'R$ ' + Number(p.price_brl_reais).toFixed(2));
+      cell(row, p.status);
+      var video = document.createElement('td');
+      if (p.video_key) {
+        var link = document.createElement('a');
+        link.href = '/api/media/' + p.video_key;
+        link.textContent = 'ver';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        video.appendChild(link);
+      } else {
+        video.textContent = '—';
+      }
+      row.appendChild(video);
+      var actions = document.createElement('td');
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Editar';
+      edit.addEventListener('click', function () { fillForm(p); });
+      actions.appendChild(edit);
+      if (p.status === 'reserved' && p.order_id) {
+        var fix = document.createElement('button');
+        fix.type = 'button';
+        fix.textContent = 'Reconciliar';
+        fix.style.marginLeft = '.4rem';
+        fix.addEventListener('click', function () { reconcile(p); });
+        actions.appendChild(fix);
+        if (p.pedido && (p.pedido.status === 'paid' || p.pedido.status === 'paid_pending_review')) {
+          var back = document.createElement('button');
+          back.type = 'button';
+          back.textContent = 'Estornar';
+          back.style.marginLeft = '.4rem';
+          back.addEventListener('click', function () { refund(p); });
+          actions.appendChild(back);
+        }
+      }
+      row.appendChild(actions);
+      body.appendChild(row);
+    });
+  }
+
+  async function reconcile(p) {
+    say('list-msg', 'Conferindo o pagamento na Stripe…');
+    var res = await api('/api/admin/reconcile', 'POST', { order_id: p.order_id });
+    if (!res.ok) { say('list-msg', res.data.error || 'Falha ao reconciliar.', 'error'); return; }
+    if (res.data.sold) {
+      say('list-msg', 'Peça #' + p.id + ' marcada como vendida (pagamento confirmado).', 'ok');
+    } else {
+      say('list-msg', 'Pagamento de #' + p.id + ' recebido, mas a peça não está mais reservada por este pedido: decida se vende ou estorna.', 'error');
+    }
+    await loadPieces();
+  }
+
+  async function refund(p) {
+    if (!confirm('Estornar o pagamento do pedido ' + p.order_id + '? A devolução é definitiva.')) return;
+    say('list-msg', 'Estornando…');
+    var res = await api('/api/admin/refund', 'POST', { order_id: p.order_id });
+    if (!res.ok) { say('list-msg', res.data.error || 'Falha ao estornar.', 'error'); return; }
+    say('list-msg', 'Pagamento estornado.', 'ok');
+    await loadPieces();
+  }
+
+  async function loadPieces() {
+    var res = await api('/api/admin/pieces', 'GET');
+    if (!res.ok) { say('list-msg', 'Não foi possível carregar as peças.', 'error'); return; }
+    pieces = res.data.pieces || [];
+    renderList();
+  }
+
+  async function loadSpread() {
+    var res = await api('/api/admin/settings', 'GET');
+    if (!res.ok) return;
+    $('spread').value = (Number(res.data.fx_spread) * 100).toFixed(2);
+  }
+
+  function fillForm(p) {
+    $('editing').value = p.id;
+    $('f-id').value = p.id;
+    $('f-id').readOnly = true;
+    $('f-type').value = p.type;
+    $('f-type-label').value = p.type_label;
+    $('f-price').value = Number(p.price_brl_reais).toFixed(2);
+    $('f-length').value = p.length || '';
+    $('f-tuning').value = p.tuning || '';
+    $('f-title-pt').value = p.title_pt || '';
+    $('f-desc-pt').value = p.desc_pt || '';
+    LANGS.forEach(function (lang) {
+      $('f-title-' + lang).value = p['title_' + lang] || '';
+      $('f-desc-' + lang).value = p['desc_' + lang] || '';
+    });
+    $('f-video-key').value = p.video_key || '';
+    $('f-status').value = ['available', 'sold', 'hidden'].indexOf(p.status) >= 0 ? p.status : '';
+    $('form-title').textContent = 'Editar peça #' + p.id;
+    $('f-status').disabled = false;
+    say('form-msg', p.status === 'reserved'
+      ? 'Peça reservada por um pedido em andamento. Marque como vendida (pagamento confirmado) ou devolva ao acervo (o cliente cancelou).'
+      : '', 'error');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetForm() {
+    $('editing').value = '';
+    $('f-id').readOnly = false;
+    ['f-id', 'f-type-label', 'f-price', 'f-length', 'f-tuning', 'f-title-pt', 'f-desc-pt', 'f-video-key'].forEach(function (id) {
+      $(id).value = '';
+    });
+    LANGS.forEach(function (lang) {
+      $('f-title-' + lang).value = '';
+      $('f-desc-' + lang).value = '';
+    });
+    $('f-video').value = '';
+    $('f-status').value = 'available';
+    $('f-status').disabled = false;
+    $('form-title').textContent = 'Nova peça';
+    say('form-msg', '');
+    say('upload-msg', '');
+    say('translate-msg', '');
+  }
+
+  function readForm() {
+    var title = { pt: $('f-title-pt').value };
+    var desc = { pt: $('f-desc-pt').value };
+    LANGS.forEach(function (lang) {
+      title[lang] = $('f-title-' + lang).value;
+      desc[lang] = $('f-desc-' + lang).value;
+    });
+    return {
+      id: $('f-id').value.trim(),
+      type: $('f-type').value,
+      type_label: $('f-type-label').value.trim(),
+      price_brl: Number($('f-price').value),
+      title: title,
+      desc: desc,
+      length: $('f-length').value.trim(),
+      tuning: $('f-tuning').value.trim(),
+      video_key: $('f-video-key').value.trim(),
+      status: $('f-status').value
+    };
+  }
+
+  async function save() {
+    var editing = $('editing').value;
+    var payload = readForm();
+    say('form-msg', 'Salvando…');
+    var res = await api('/api/admin/pieces', editing ? 'PATCH' : 'POST', payload);
+    if (!res.ok) { say('form-msg', res.data.error || 'Falha ao salvar.', 'error'); return; }
+    say('form-msg', 'Peça #' + payload.id + ' salva.', 'ok');
+    resetForm();
+    await loadPieces();
+  }
+
+  async function translateOne(text, prefix) {
+    var res = await api('/api/admin/translate', 'POST', { text: text });
+    if (!res.ok) return res.data.error || 'falha na tradução';
+    var out = res.data.translations || {};
+    LANGS.forEach(function (lang) {
+      if (out[lang]) $(prefix + '-' + lang).value = out[lang];
+    });
+    var errors = res.data.errors;
+    return errors ? 'falhou em: ' + Object.keys(errors).join(', ') : null;
+  }
+
+  async function translate() {
+    var title = $('f-title-pt').value.trim();
+    var desc = $('f-desc-pt').value.trim();
+    if (!title && !desc) { say('translate-msg', 'Preencha o título e/ou a descrição em PT-BR primeiro.', 'error'); return; }
+    $('translate').disabled = true;
+    say('translate-msg', 'Traduzindo…');
+    var problems = [];
+    if (title) { var t = await translateOne(title, 'f-title'); if (t) problems.push('título (' + t + ')'); }
+    if (desc) { var d = await translateOne(desc, 'f-desc'); if (d) problems.push('descrição (' + d + ')'); }
+    $('translate').disabled = false;
+    if (problems.length) say('translate-msg', 'Tradução parcial: ' + problems.join('; '), 'error');
+    else say('translate-msg', 'Campos traduzidos. Revise antes de salvar.', 'ok');
+  }
+
+  async function upload() {
+    var file = $('f-video').files[0];
+    if (!file) { say('upload-msg', 'Escolha um arquivo de vídeo.', 'error'); return; }
+    var pieceId = $('f-id').value.trim();
+    if (!pieceId) { say('upload-msg', 'Informe o nº da peça antes de enviar o vídeo.', 'error'); return; }
+    $('upload').disabled = true;
+    say('upload-msg', 'Gerando URL de envio…');
+    var res = await api('/api/admin/upload-url', 'POST', {
+      piece_id: pieceId,
+      content_type: file.type,
+      size: file.size
+    });
+    if (!res.ok) { $('upload').disabled = false; say('upload-msg', res.data.error || 'Falha ao preparar o envio.', 'error'); return; }
+    say('upload-msg', 'Enviando ' + Math.round(file.size / 1024 / 1024) + ' MB para o bucket…');
+    var put;
+    try {
+      put = await fetch(res.data.putUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file
+      });
+    } catch (e) {
+      $('upload').disabled = false;
+      say('upload-msg', 'Falha de rede no envio (verifique o CORS do bucket).', 'error');
+      return;
+    }
+    $('upload').disabled = false;
+    if (!put.ok) { say('upload-msg', 'O bucket recusou o envio (HTTP ' + put.status + ').', 'error'); return; }
+    $('f-video-key').value = res.data.key;
+    say('upload-msg', 'Vídeo enviado (' + res.data.key + '). Salve a peça para vincular.', 'ok');
+  }
+
+  async function saveSpread() {
+    var percent = Number($('spread').value);
+    if (!isFinite(percent) || percent < 0 || percent > 50) { say('spread-msg', 'Use um valor entre 0 e 50.', 'error'); return; }
+    var res = await api('/api/admin/settings', 'PUT', { fx_spread: percent / 100 });
+    if (!res.ok) { say('spread-msg', res.data.error || 'Falha ao salvar.', 'error'); return; }
+    say('spread-msg', 'Spread salvo: ' + percent.toFixed(2) + '% sobre o câmbio.', 'ok');
+  }
+
+  $('save').addEventListener('click', save);
+  $('reset').addEventListener('click', resetForm);
+  $('translate').addEventListener('click', translate);
+  $('upload').addEventListener('click', upload);
+  $('save-spread').addEventListener('click', saveSpread);
+
+  loadSpread();
+  loadPieces();
+})();
+`;
+
+export function panelPage(): string {
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel — Ashar Flutes</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<header>
+  <h1>Ashar Flutes · painel</h1>
+  <form method="post" action="/admin/logout"><button type="submit">Sair</button></form>
+</header>
+<main>
+  <section>
+    <h2>Câmbio</h2>
+    <div class="row">
+      <label>Spread sobre o câmbio (%)
+        <input id="spread" type="number" step="0.01" min="0" max="50">
+      </label>
+    </div>
+    <div class="actions"><button id="save-spread" type="button">Salvar spread</button></div>
+    <p class="msg" id="spread-msg"></p>
+    <p class="muted">O câmbio é fixado uma vez por dia (UTC) e vale para a vitrine e para o checkout.
+      O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
+  </section>
+
+  <section>
+    <h2 id="form-title">Nova peça</h2>
+    <input type="hidden" id="editing" value="">
+    <div class="row">
+      <label>Nº da peça
+        <input id="f-id" maxlength="4" inputmode="numeric" placeholder="042">
+      </label>
+      <label>Tipo
+        <select id="f-type">
+          <option value="naf">naf</option>
+          <option value="bansuri">bansuri</option>
+          <option value="shakuhachi">shakuhachi</option>
+          <option value="transverse">transverse</option>
+        </select>
+      </label>
+      <label>Rótulo do tipo
+        <input id="f-type-label" placeholder="NAF Style">
+      </label>
+      <label>Valor (R$)
+        <input id="f-price" type="number" step="0.01" min="0" placeholder="2185.00">
+      </label>
+      <label>Comprimento
+        <input id="f-length" placeholder="57 cm">
+      </label>
+      <label>Afinação
+        <input id="f-tuning" placeholder="Concert A=432Hz">
+      </label>
+      <label>Status
+        <select id="f-status">
+          <option value="">(reservada — aguardando pagamento)</option>
+          <option value="available">available</option>
+          <option value="sold">sold</option>
+          <option value="hidden">hidden</option>
+        </select>
+      </label>
+    </div>
+
+    <label>Título (PT-BR)
+      <input id="f-title-pt">
+    </label>
+    <label>Descrição (PT-BR)
+      <textarea id="f-desc-pt"></textarea>
+    </label>
+    <div class="actions">
+      <button id="translate" type="button">Traduzir do PT-BR</button>
+    </div>
+    <p class="msg" id="translate-msg"></p>
+
+    <fieldset>
+      <legend>Outros idiomas (opcionais)</legend>
+      <div class="row">
+        <label>Título EN <input id="f-title-en"></label>
+        <label>Título FR <input id="f-title-fr"></label>
+        <label>Título ES <input id="f-title-es"></label>
+        <label>Título IT <input id="f-title-it"></label>
+      </div>
+      <label>Descrição EN <textarea id="f-desc-en"></textarea></label>
+      <label>Descrição FR <textarea id="f-desc-fr"></textarea></label>
+      <label>Descrição ES <textarea id="f-desc-es"></textarea></label>
+      <label>Descrição IT <textarea id="f-desc-it"></textarea></label>
+    </fieldset>
+
+    <label>Vídeo (mp4, webm ou mov)
+      <input id="f-video" type="file" accept="video/mp4,video/webm,video/quicktime">
+    </label>
+    <input type="hidden" id="f-video-key" value="">
+    <div class="actions">
+      <button id="upload" type="button">Enviar vídeo</button>
+    </div>
+    <p class="msg" id="upload-msg"></p>
+
+    <div class="actions">
+      <button id="save" class="primary" type="button">Salvar peça</button>
+      <button id="reset" type="button">Limpar</button>
+    </div>
+    <p class="msg" id="form-msg"></p>
+  </section>
+
+  <section>
+    <h2>Peças</h2>
+    <table>
+      <thead>
+        <tr><th>Nº</th><th>Tipo</th><th>Título</th><th>Valor</th><th>Status</th><th>Vídeo</th><th></th></tr>
+      </thead>
+      <tbody id="pieces-body"></tbody>
+    </table>
+    <p class="msg" id="list-msg"></p>
+    <p class="muted">O painel não apaga peças. Para tirar da vitrine use o status <strong>hidden</strong>;
+      para registrar venda manual, <strong>sold</strong>.</p>
+  </section>
+</main>
+<script>${PANEL_SCRIPT}</script>
+</body>
+</html>`;
+}

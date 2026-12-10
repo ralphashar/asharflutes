@@ -12,3 +12,6 @@ node_modules/
 
 # Backups locais com timestamp
 .backups/
+
+# Diretorio de publicacao (copia limpa do site + functions/, sem migrations/ nem config)
+.publish/

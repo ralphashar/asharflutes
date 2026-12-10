@@ -1,0 +1,307 @@
+/**
+ * Acesso ao D1 — Onda 1' (2026-12-09).
+ *
+ * Regras que vivem aqui:
+ *   - a reserva de uma peca e uma unica instrucao `UPDATE ... WHERE status =
+ *     'available'`, que o SQLite executa de forma atomica: dois compradores
+ *     simultaneos nao passam juntos;
+ *   - reserva vencida volta a ficar disponivel na leitura do catalogo, sem
+ *     depender de agendador.
+ */
+
+export const PIECE_STATUSES = ['available', 'reserved', 'sold', 'hidden'] as const;
+export type PieceStatus = (typeof PIECE_STATUSES)[number];
+
+/** Status que o painel pode definir manualmente (reserva e interna). */
+export const ADMIN_STATUSES = ['available', 'sold', 'hidden'] as const;
+
+export interface PieceRow {
+  id: string;
+  type: string;
+  type_label: string;
+  status: PieceStatus;
+  price_brl: number;
+  title_pt: string;
+  title_en: string | null;
+  title_fr: string | null;
+  title_es: string | null;
+  title_it: string | null;
+  desc_pt: string;
+  desc_en: string | null;
+  desc_fr: string | null;
+  desc_es: string | null;
+  desc_it: string | null;
+  length: string | null;
+  tuning: string | null;
+  video_key: string | null;
+  reserved_until: number | null;
+  order_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface OrderRow {
+  id: string;
+  piece_id: string;
+  currency: string;
+  amount: number;
+  gateway: string;
+  gateway_ref: string | null;
+  status: string;
+  expires_at: number;
+  created_at: number;
+  payment_intent?: string | null;
+  customer_email?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  shipping_address?: string | null;
+  billing_address?: string | null;
+}
+
+const PIECE_COLUMNS =
+  'id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
+  'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, reserved_until, order_id, ' +
+  'created_at, updated_at';
+
+export async function getSetting(db: D1Database, key: string, fallback: string): Promise<string> {
+  const row = await db.prepare('SELECT value FROM settings WHERE key = ?1').bind(key).first<{ value: string }>();
+  return row?.value ?? fallback;
+}
+
+export async function setSetting(db: D1Database, key: string, value: string): Promise<void> {
+  await db
+    .prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
+    .bind(key, value)
+    .run();
+}
+
+/** Pecas visiveis no site: tudo menos `hidden`. */
+export async function listPublicPieces(db: D1Database): Promise<PieceRow[]> {
+  const { results } = await db
+    .prepare(`SELECT ${PIECE_COLUMNS} FROM pieces WHERE status != 'hidden' ORDER BY id ASC`)
+    .all<PieceRow>();
+  return results ?? [];
+}
+
+/** Todas as pecas, inclusive ocultas (uso do painel). */
+export async function listAllPieces(db: D1Database): Promise<PieceRow[]> {
+  const { results } = await db.prepare(`SELECT ${PIECE_COLUMNS} FROM pieces ORDER BY id ASC`).all<PieceRow>();
+  return results ?? [];
+}
+
+export async function getPiece(db: D1Database, id: string): Promise<PieceRow | null> {
+  return (await db.prepare(`SELECT ${PIECE_COLUMNS} FROM pieces WHERE id = ?1`).bind(id).first<PieceRow>()) ?? null;
+}
+
+/**
+ * Devolve as reservas vencidas ao estado disponivel e marca os pedidos
+ * pendentes como expirados. As duas instrucoes vao em um unico lote, que o D1
+ * executa como transacao.
+ */
+export async function releaseExpiredReservations(db: D1Database, nowMs: number): Promise<void> {
+  await db.batch([
+    db
+      .prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND expires_at < ?1")
+      .bind(nowMs),
+    db
+      .prepare(
+        "UPDATE pieces SET status = 'available', reserved_until = NULL, order_id = NULL, updated_at = ?1 " +
+          "WHERE status = 'reserved' AND reserved_until IS NOT NULL AND reserved_until < ?1",
+      )
+      .bind(nowMs),
+  ]);
+}
+
+/**
+ * Reserva atomica: so devolve `true` para quem conseguir marcar a peca.
+ * `changes` maior que zero significa que a peca estava disponivel naquele
+ * instante e agora pertence a este pedido.
+ */
+export async function reservePiece(
+  db: D1Database,
+  pieceId: string,
+  orderId: string,
+  untilMs: number,
+  nowMs: number,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      "UPDATE pieces SET status = 'reserved', reserved_until = ?1, order_id = ?2, updated_at = ?3 " +
+        "WHERE id = ?4 AND status = 'available'",
+    )
+    .bind(untilMs, orderId, nowMs, pieceId)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Devolve a peca ao estado disponivel, mas so se a reserva ainda for a deste
+ * pedido. Usado quando a criacao da sessao de pagamento falha e quando a
+ * sessao expira sem pagamento.
+ */
+export async function releaseReservation(
+  db: D1Database,
+  pieceId: string,
+  orderId: string,
+  nowMs: number,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      "UPDATE pieces SET status = 'available', reserved_until = NULL, order_id = NULL, updated_at = ?1 " +
+        "WHERE id = ?2 AND status = 'reserved' AND order_id = ?3",
+    )
+    .bind(nowMs, pieceId, orderId)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Conclui a venda: so marca `sold` se a peca ainda estiver reservada por este
+ * pedido. Devolve `false` quando a reserva ja expirou ou pertence a outro
+ * pedido — nesse caso o pagamento precisa ser estornado.
+ */
+export async function confirmSale(
+  db: D1Database,
+  pieceId: string,
+  orderId: string,
+  nowMs: number,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      "UPDATE pieces SET status = 'sold', reserved_until = NULL, order_id = NULL, updated_at = ?1 " +
+        "WHERE id = ?2 AND status = 'reserved' AND order_id = ?3",
+    )
+    .bind(nowMs, pieceId, orderId)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function insertOrder(
+  db: D1Database,
+  order: {
+    id: string;
+    pieceId: string;
+    currency: string;
+    amount: number;
+    gateway: string;
+    expiresAt: number;
+    now: number;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      'INSERT INTO orders (id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at) ' +
+        "VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'pending', ?6, ?7)",
+    )
+    .bind(order.id, order.pieceId, order.currency, order.amount, order.gateway, order.expiresAt, order.now)
+    .run();
+}
+
+export async function setOrderGatewayRef(db: D1Database, orderId: string, gatewayRef: string): Promise<void> {
+  await db.prepare('UPDATE orders SET gateway_ref = ?1 WHERE id = ?2').bind(gatewayRef, orderId).run();
+}
+
+export async function markOrder(
+  db: D1Database,
+  orderId: string,
+  status: string,
+  paymentIntent?: string | null,
+): Promise<void> {
+  if (paymentIntent === undefined) {
+    await db.prepare('UPDATE orders SET status = ?2 WHERE id = ?1').bind(orderId, status).run();
+    return;
+  }
+  await db
+    .prepare('UPDATE orders SET status = ?2, payment_intent = ?3 WHERE id = ?1')
+    .bind(orderId, status, paymentIntent)
+    .run();
+}
+
+/**
+ * Idempotencia do webhook: devolve `true` quando o evento e novo (e o
+ * registra, com o tipo e um recorte do payload para diagnostico), `false`
+ * quando ja foi processado.
+ */
+export async function registerWebhookEvent(
+  db: D1Database,
+  eventId: string,
+  provider: string,
+  type: string | null,
+  payload: string | null,
+  nowMs: number,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      'INSERT OR IGNORE INTO webhook_events (id, provider, type, payload, received_at) VALUES (?1, ?2, ?3, ?4, ?5)',
+    )
+    .bind(eventId, provider, type, payload, nowMs)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function getOrder(db: D1Database, orderId: string): Promise<OrderRow | null> {
+  return (
+    (await db
+      .prepare(
+        'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
+          'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address ' +
+          'FROM orders WHERE id = ?1',
+      )
+      .bind(orderId)
+      .first<OrderRow>()) ?? null
+  );
+}
+
+/**
+ * Pedidos ligados a um conjunto de pecas (usado pelo painel para mostrar o
+ * estado do pedido de uma peca reservada).
+ */
+export async function getOrdersByIds(
+  db: D1Database,
+  ids: string[],
+): Promise<Map<string, OrderRow>> {
+  if (ids.length === 0) return new Map();
+  const placeholders = ids.map(() => '?').join(',');
+  const { results } = await db
+    .prepare(
+      'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
+        'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address ' +
+        `FROM orders WHERE id IN (${placeholders})`,
+    )
+    .bind(...ids)
+    .all<OrderRow>();
+  const mapa = new Map<string, OrderRow>();
+  for (const row of results ?? []) mapa.set(row.id, row);
+  return mapa;
+}
+
+/**
+ * Grava os dados do comprador coletados pelo gateway (nome, e-mail, telefone,
+ * endereco de entrega e de faturamento). Vem do webhook, nunca do navegador.
+ */
+export async function saveOrderCustomer(
+  db: D1Database,
+  orderId: string,
+  data: {
+    email: string | null;
+    name: string | null;
+    phone: string | null;
+    shipping: unknown;
+    billing: unknown;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      'UPDATE orders SET customer_email = ?2, customer_name = ?3, customer_phone = ?4, ' +
+        'shipping_address = ?5, billing_address = ?6 WHERE id = ?1',
+    )
+    .bind(
+      orderId,
+      data.email,
+      data.name,
+      data.phone,
+      data.shipping ? JSON.stringify(data.shipping) : null,
+      data.billing ? JSON.stringify(data.billing) : null,
+    )
+    .run();
+}

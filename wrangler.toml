@@ -1,6 +1,37 @@
 # Configuracao do projeto Cloudflare Pages "asharflutes".
 # Onda 0 (2026-12-09): apenas fundacao da camada de Functions.
+# Onda 1' (2026-12-09): catalogo e precos server-side com painel admin.
+#   - D1 (binding DB) e a fonte unica de pecas, precos em BRL e pedidos.
+#   - R2 (binding VIDEOS) guarda os videos enviados pelo painel.
+#   - Workers AI (binding AI) traduz as descricoes no painel.
 # Nao ha build step: o proprio diretorio do repositorio e o output do Pages.
 name = "asharflutes"
 pages_build_output_dir = "."
 compatibility_date = "2026-01-01"
+
+[vars]
+# Identificador da conta: nao e segredo, mas mantem o codigo sem valor fixo.
+CLOUDFLARE_ACCOUNT_ID = "a61fe973bc7dd09989affc9c8635a5f1"
+R2_BUCKET_NAME = "asharflutes-videos"
+# Fonte da taxa de cambio (BRL por USD e por EUR, derivada da cotacao do USD).
+FX_SOURCE_URL = "https://api.exchangerate-api.com/v4/latest/USD"
+# Spread inicial sobre o cambio; o valor vigente fica em settings.fx_spread no D1.
+DEFAULT_FX_SPREAD = "0.05"
+# 'off' desliga o checkout da Stripe (rollback). Qualquer outro valor liga.
+CHECKOUT_STRIPE = "on"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "asharflutes"
+# Criado em 2026-12-09 (`wrangler d1 create asharflutes`), regiao ENAM.
+database_id = "e544dc0b-1b4c-42db-b545-ce0c1d5ab4b5"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "VIDEOS"
+bucket_name = "asharflutes-videos"
+
+[ai]
+binding = "AI"
+# O binding de IA sempre fala com o recurso remoto, inclusive em dev local.
+remote = true

@@ -283,13 +283,7 @@
       <!-- Cards gerados dinamicamente com tradução e câmbio em tempo real -->
     </div>
 
-    <!-- Botão Elegante de Carregar Mais (Paginação Progressiva) -->
-    <div class="mt-16 text-center" id="load-more-container">
-      <button onclick="loadMoreFlutes()" id="btn-load-more" class="px-8 py-3.5 rounded-full border border-brand-border bg-brand-card hover:border-brand-gold text-brand-light hover:text-brand-gold text-xs font-semibold tracking-[0.2em] uppercase transition-all duration-300 shadow-lg hover:shadow-brand-gold/10 inline-flex items-center space-x-2">
-        <span data-i18n="load_more_btn">Load More Pieces</span>
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-      </button>
-    </div>
+    <!-- O catálogo vem inteiro de /api/catalog: não há paginação local. -->
   </section>
 
   <!-- ================= MODAL CINEMATOGRÁFICO DE VÍDEO (THEATER MODE) ================= -->
@@ -303,12 +297,15 @@
 
       <!-- Player de Vídeo Expandido -->
       <div class="flex-1 bg-black flex items-center justify-center relative min-h-[350px] md:min-h-[500px]">
-        <div id="modal-video-box" class="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-t from-black via-brand-card/20 to-black">
-          <div class="w-20 h-20 rounded-full bg-brand-gold/20 border border-brand-gold text-brand-gold flex items-center justify-center shadow-2xl mb-4 animate-pulse">
-            <svg class="w-8 h-8 fill-current ml-1" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <div id="modal-video-box" class="w-full h-full flex items-center justify-center relative bg-black">
+          <video id="modal-video" class="hidden w-full h-full max-h-[80vh] object-contain bg-black" controls playsinline preload="metadata"></video>
+          <div id="modal-video-placeholder" class="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-t from-black via-brand-card/20 to-black">
+            <div class="w-20 h-20 rounded-full bg-brand-gold/20 border border-brand-gold text-brand-gold flex items-center justify-center shadow-2xl mb-4 animate-pulse">
+              <svg class="w-8 h-8 fill-current ml-1" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </div>
+            <p class="text-sm font-serif text-brand-light font-medium" id="modal-video-prompt">Playing High-Definition Acoustic Demonstration</p>
+            <span class="text-xs text-brand-gold tracking-widest uppercase mt-2">Cloudflare R2 Direct Stream</span>
           </div>
-          <p class="text-sm font-serif text-brand-light font-medium" id="modal-video-prompt">Playing High-Definition Acoustic Demonstration</p>
-          <span class="text-xs text-brand-gold tracking-widest uppercase mt-2">Cloudflare R2 Direct Stream</span>
         </div>
       </div>
 
@@ -562,200 +559,46 @@
       document.cookie = "ashar_preview=1; path=/; max-age=2592000; SameSite=Lax";
     }
 
-    // 1. CARREGAMENTO EM TEMPO REAL VIA GOOGLE SHEETS JSONP
-    const SHEET_ID = '1ZWM806jtjD0uQ-pRlX9Jw8jT67XltNZwVykzWq98C8w';
+    // 1. CATÁLOGO SERVER-SIDE (Onda 1' — 2026-12-09)
+    // Fonte única: /api/catalog (peças no D1, preços calculados no servidor).
+    // Sem planilha, sem câmbio no navegador e sem link de pagamento fixo:
+    // o preço exibido é exatamente o que a Function devolve e o que será cobrado.
+    let flutesData = [];
+    let catalogFx = null;
 
-    // Dados padrão de reserva caso a planilha ainda não tenha carregado
-    let flutesData = [
-      {
-        id: "042",
-        type: "naf",
-        type_label: { en: "NAF Style", fr: "Style NAF", es: "Estilo NAF", it: "Stile NAF", pt: "Estilo NAF" },
-        status: "available",
-        price_usd: 380,
-        title: {
-          en: "Key of F# Minor (432 Hz)",
-          fr: "Flûte NAF en Fa# Mineur (432 Hz)",
-          es: "Flauta NAF en Fa# Menor (432 Hz)",
-          it: "Flauto NAF in Fa# Minore (432 Hz)",
-          pt: "Flauta NAF em Fá# Menor (432 Hz)"
-        },
-        desc: {
-          en: "Selected thick-walled bamboo, fire-cured with amber shellac. Deep meditative tone with quick harmonic response.",
-          fr: "Bambou sélectionné à parois épaisses, mûri au feu et laqué au shellac ambré. Timbre méditatif profond.",
-          es: "Bambú curado de pared gruesa, acabado al fuego con goma laca ámbar. Tono meditativo profundo y armónicos claros.",
-          it: "Bambù a parete spessa selezionato, curato a fuoco con gommalacca ambrata. Timbro meditativo e armonici puri.",
-          pt: "Bambu curado de parede espessa, acabamento ao fogo com goma laca âmbar. Timbre meditativo profundo com rápida resposta de harmônicos."
-        },
-        specs: { length: "57 cm", tuning: "Concert A=432Hz" },
-        video_url: "https://media.asharflutes.com/042.mp4",
-        stripe_url: "https://buy.stripe.com/exemplo1"
-      },
-      {
-        id: "045",
-        type: "bansuri",
-        type_label: { en: "Bansuri", fr: "Bansuri", es: "Bansuri", it: "Bansuri", pt: "Bansuri" },
-        status: "available",
-        price_usd: 340,
-        title: {
-          en: "Concert Bansuri in E Natural (440 Hz)",
-          fr: "Bansuri de Concert en Mi Naturel (440 Hz)",
-          es: "Bansuri de Concierto en Mi Natural (440 Hz)",
-          it: "Bansuri da Concerto in Mi Naturale (440 Hz)",
-          pt: "Bansuri de Concerto em Mi Natural (440 Hz)"
-        },
-        desc: {
-          en: "Traditional 7-hole Indian transverse flute. Silky tone across 2.5 octaves, fine nylon bind wrapping in deep crimson.",
-          fr: "Flûte traversière indienne traditionnelle à 7 trous. Son soyeux sur 2,5 octaves, ligatures carmin.",
-          es: "Flauta traversa tradicional de la India con 7 orificios. Sonido sedoso en 2.5 octavas y ataduras carmesí.",
-          it: "Flauto traverso tradizionale indiano a 7 fori. Suono vellutato su 2,5 ottave, legature carminio.",
-          pt: "Flauta transversal indiana clássica de 7 furos. Timbre aveludado ao longo de 2,5 oitavas, amarrações de reforço em fio carmesim."
-        },
-        specs: { length: "74 cm", tuning: "Indian Classical" },
-        video_url: "https://media.asharflutes.com/045.mp4",
-        stripe_url: "https://buy.stripe.com/exemplo2"
-      },
-      {
-        id: "046",
-        type: "shakuhachi",
-        type_label: { en: "Shakuhachi", fr: "Shakuhachi", es: "Shakuhachi", it: "Shakuhachi", pt: "Shakuhachi" },
-        status: "available",
-        price_usd: 410,
-        title: {
-          en: "Shakuhachi 1.8 in D (Ro)",
-          fr: "Shakuhachi 1.8 en Ré (Ro)",
-          es: "Shakuhachi 1.8 en Re (Ro)",
-          it: "Shakuhachi 1.8 in Re (Ro)",
-          pt: "Shakuhachi 1.8 em Ré (Ro)"
-        },
-        desc: {
-          en: "Curved root-end aesthetic, polished urushi-style natural bore. Meditative deep breathing response.",
-          fr: "Esthétique avec base racinaire, alésage poli style urushi. Réponse méditative profonde au souffle.",
-          es: "Estética con base de raíz, orificio pulido estilo urushi. Respuesta profunda para meditación sonora Suizen.",
-          it: "Estetica con radice ricurva, canna lucidata in stile urushi. Risposta profonda al respiro meditativo.",
-          pt: "Estética com base de raiz curva, canal interno polido estilo urushi. Resposta profunda para meditação através do sopro."
-        },
-        specs: { length: "54.5 cm", tuning: "Concert D (Ro)" },
-        video_url: "https://media.asharflutes.com/046.mp4",
-        stripe_url: "https://buy.stripe.com/exemplo3"
-      },
-      {
-        id: "038",
-        type: "shakuhachi",
-        type_label: { en: "Shakuhachi", fr: "Shakuhachi", es: "Shakuhachi", it: "Shakuhachi", pt: "Shakuhachi" },
-        status: "sold",
-        price_usd: 420,
-        title: {
-          en: "Shakuhachi 1.8 in D (Ro)",
-          fr: "Shakuhachi 1.8 en Ré (Ro)",
-          es: "Shakuhachi 1.8 en Re (Ro)",
-          it: "Shakuhachi 1.8 in Re (Ro)",
-          pt: "Shakuhachi 1.8 em Ré (Ro)"
-        },
-        desc: {
-          en: "Curved root-end aesthetic, polished urushi-style natural bore. Acquired by a private collector in France.",
-          fr: "Esthétique avec base racinaire. Acquise par un collectionneur privé en France.",
-          es: "Estética con base de raíz. Adquirida por un coleccionista privado en Francia.",
-          it: "Estetica con radice ricurva. Acquistata da un collezionista privato in Francia.",
-          pt: "Estética com base de raiz curva. Adquirida por colecionador particular na França."
-        },
-        specs: { length: "54.5 cm", tuning: "Delivered (France)" },
-        video_url: "https://media.asharflutes.com/038.mp4",
-        stripe_url: "#"
-      }
-    ];
-
-    // Parser Dinâmico com Suporte a Colunas Multilíngues (Fórmulas GOOGLETRANSLATE)
-    window.handleSheetData = function(json) {
-      if (!json || !json.table || !json.table.rows) return;
-      const cols = json.table.cols || [];
-      const rows = json.table.rows;
-      const items = [];
-
-      // Mapeamento dinâmico de cabeçalho
-      const colMap = {};
-      cols.forEach((col, idx) => {
-        if (col && col.label) {
-          colMap[col.label.toLowerCase().trim()] = idx;
-        }
-      });
-
-      // Se a primeira linha contiver nomes de colunas
-      let startRow = 0;
-      if (rows.length > 0 && rows[0].c && rows[0].c[0] && String(rows[0].c[0].v).toLowerCase() === 'id') {
-        rows[0].c.forEach((cell, idx) => {
-          if (cell && cell.v) colMap[String(cell.v).toLowerCase().trim()] = idx;
+    async function loadCatalog() {
+      const t = translations[currentLang] || translations.en;
+      try {
+        const res = await fetch('/api/catalog', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        catalogFx = data.fx || null;
+        flutesData = (data.pieces || []).map(function (p) {
+          return {
+            id: p.id,
+            type: p.type,
+            type_label: p.type_label,
+            status: p.status,
+            title: p.title,
+            desc: p.desc,
+            specs: p.specs,
+            video_url: p.video_url,
+            prices: p.prices
+          };
         });
-        startRow = 1;
-      }
-
-      for (let i = startRow; i < rows.length; i++) {
-        const c = rows[i].c;
-        if (!c || c.length < 5) continue;
-
-        const getVal = (colName, fallbackIdx) => {
-          const idx = (colMap[colName] !== undefined) ? colMap[colName] : fallbackIdx;
-          if (idx !== undefined && c[idx]) {
-            return c[idx].f || c[idx].v || '';
-          }
-          return '';
-        };
-
-        const idVal = getVal('id', 0);
-        if (!idVal) continue;
-
-        const titlePt = getVal('title_pt') || getVal('title', 5);
-        const descPt = getVal('desc_pt') || getVal('desc', 6);
-
-        const titleObj = {
-          pt: titlePt,
-          en: getVal('title_en') || titlePt,
-          fr: getVal('title_fr') || titlePt,
-          es: getVal('title_es') || titlePt,
-          it: getVal('title_it') || titlePt
-        };
-
-        const descObj = {
-          pt: descPt,
-          en: getVal('desc_en') || descPt,
-          fr: getVal('desc_fr') || descPt,
-          es: getVal('desc_es') || descPt,
-          it: getVal('desc_it') || descPt
-        };
-
-        const priceVal = parseFloat(getVal('price_usd', 4)) || 0;
-
-        items.push({
-          id: String(idVal).trim().padStart(3, '0'),
-          type: String(getVal('type', 1)).trim().toLowerCase() || 'naf',
-          type_label: String(getVal('type_label', 2)).trim() || 'NAF Style',
-          status: String(getVal('status', 3)).trim().toLowerCase() || 'available',
-          price_usd: priceVal,
-          title: titleObj,
-          desc: descObj,
-          specs: {
-            length: String(getVal('length', 7) || getVal('specs_length', 15) || '').trim(),
-            tuning: String(getVal('tuning', 8) || getVal('specs_tuning', 16) || '').trim()
-          },
-          video_url: String(getVal('video_url', 9) || getVal('video_url', 17) || '').trim(),
-          stripe_url: String(getVal('stripe_url', 10) || getVal('stripe_url', 18) || '#').trim()
-        });
-      }
-
-      if (items.length > 0) {
-        flutesData = items;
         renderCards();
-        console.log("Inventário sincronizado com o Google Sheets ao vivo (JSONP):", flutesData);
+      } catch (err) {
+        console.error('Falha ao carregar o catálogo:', err);
+        const grid = document.getElementById('flutes-grid');
+        if (grid) {
+          grid.textContent = '';
+          const msg = document.createElement('p');
+          msg.className = 'col-span-full text-center py-12 text-sm text-brand-muted';
+          msg.textContent = t.catalog_error;
+          grid.appendChild(msg);
+        }
       }
-    };
-
-    function loadGoogleSheetsLive() {
-      const script = document.createElement('script');
-      script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleSheetData&t=${Date.now()}`;
-      document.body.appendChild(script);
     }
-
-    loadGoogleSheetsLive();
 
     // 2. FUNÇÃO TOGGLE MENU MOBILE
     function toggleMobileMenu() {
@@ -775,24 +618,9 @@
       window.location.href = `mailto:${recipient}?subject=${subject}`;
     }
 
-    // 4. CÂMBIO DE MOEDAS (USD, EUR, BRL)
+    // 4. MOEDA EXIBIDA (USD, EUR, BRL)
+    // O câmbio não é calculado aqui: os valores chegam prontos de /api/catalog.
     let currentCurrency = 'USD';
-    let exchangeRates = { USD: 1.0, EUR: 0.92, BRL: 5.75 };
-
-    async function fetchLiveExchangeRates() {
-      try {
-        const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
-        const data = await res.json();
-        if (data && data.rates) {
-          exchangeRates.EUR = data.rates.EUR || 0.92;
-          exchangeRates.BRL = data.rates.BRL || 5.75;
-          renderCards();
-        }
-      } catch (e) {
-        console.log("Usando taxas de câmbio padrão de contingência");
-      }
-    }
-    fetchLiveExchangeRates();
 
     function setCurrency(cur) {
       currentCurrency = cur;
@@ -817,16 +645,63 @@
       renderCards();
     }
 
-    function formatPrice(usdPrice) {
-      if (currentCurrency === 'EUR') {
-        const eur = Math.round(usdPrice * exchangeRates.EUR);
-        return `€${eur} <span class="text-xs font-sans font-normal text-brand-muted">EUR</span>`;
+    // Preço exibido = preço devolvido pela Function (em centavos), sem cálculo local.
+    function formatPrice(item) {
+      const prices = item && item.prices ? item.prices : null;
+      const key = currentCurrency.toLowerCase();
+      const cents = prices ? prices[key] : null;
+      if (cents === null || cents === undefined) {
+        return `<span class="text-xs font-sans font-normal text-brand-muted">—</span>`;
       }
-      if (currentCurrency === 'BRL') {
-        const brl = Math.round(usdPrice * exchangeRates.BRL);
-        return `R$ ${brl.toLocaleString('pt-BR')} <span class="text-xs font-sans font-normal text-brand-muted">BRL</span>`;
+      const value = cents / 100;
+      const locale = currentCurrency === 'BRL' ? 'pt-BR' : 'en-US';
+      const symbol = currentCurrency === 'BRL' ? 'R$ ' : (currentCurrency === 'EUR' ? '€' : '$');
+      const formatted = value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${symbol}${formatted} <span class="text-xs font-sans font-normal text-brand-muted">${currentCurrency}</span>`;
+    }
+
+    // Aviso discreto de câmbio: aparece só em USD e EUR.
+    function fxNote() {
+      if (currentCurrency === 'BRL' || !catalogFx) return '';
+      const t = translations[currentLang] || translations.en;
+      const day = String(catalogFx.day).split('-').reverse().join('/');
+      const spread = (Number(catalogFx.spread) * 100).toFixed(2).replace('.', ',');
+      return `<div class="text-[10px] text-brand-muted mt-1">${t.fx_note.replace('{day}', day).replace('{spread}', spread)}</div>`;
+    }
+
+    function showNotice(text) {
+      let box = document.getElementById('site-notice');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'site-notice';
+        box.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-black/90 border border-brand-gold/40 text-brand-light text-xs tracking-wide shadow-2xl max-w-md text-center';
+        document.body.appendChild(box);
       }
-      return `$${usdPrice} <span class="text-xs font-sans font-normal text-brand-muted">USD</span>`;
+      box.textContent = text;
+      box.style.display = 'block';
+      clearTimeout(box._timer);
+      box._timer = setTimeout(function () { box.style.display = 'none'; }, 6000);
+    }
+
+    // Compra: a reserva da peça e a cobrança acontecem no servidor.
+    async function startCheckout(pieceId) {
+      const t = translations[currentLang] || translations.en;
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ piece_id: pieceId, currency: currentCurrency.toLowerCase() })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.ok && data.url) {
+          window.location.href = data.url;
+          return;
+        }
+        showNotice(res.status === 409 ? t.checkout_taken : t.checkout_pending);
+      } catch (err) {
+        console.error('Falha ao iniciar a compra:', err);
+        showNotice(t.checkout_pending);
+      }
     }
 
     function updateMobilePill() {
@@ -1127,6 +1002,63 @@
       }
     };
 
+    // Rótulos do catálogo server-side (Onda 1' — 2026-12-09).
+    Object.assign(translations.en, {
+      badge_reserved: "Reserved",
+      btn_reserved: "Reserved",
+      fx_note: "FX rate {day} · +{spread}%",
+      catalog_error: "The collection is momentarily unavailable. Please refresh.",
+      video_missing: "The video for this piece is not available yet.",
+      checkout_pending: "Checkout is being activated. Please contact the atelier.",
+      checkout_taken: "This piece has just been reserved by another collector.",
+      payment_done: "Payment received. We will contact you about shipping and customs.",
+      payment_cancelled: "Payment cancelled. The piece is available again."
+    });
+    Object.assign(translations.fr, {
+      badge_reserved: "Réservée",
+      btn_reserved: "Réservée",
+      fx_note: "Taux du {day} · +{spread}%",
+      catalog_error: "La collection est momentanément indisponible. Actualisez la page.",
+      video_missing: "La vidéo de cette pièce n'est pas encore disponible.",
+      checkout_pending: "Le paiement est en cours d'activation. Contactez l'atelier.",
+      checkout_taken: "Cette pièce vient d'être réservée par un autre collectionneur.",
+      payment_done: "Paiement reçu. Nous vous contacterons pour l'expédition et la douane.",
+      payment_cancelled: "Paiement annulé. La pièce est de nouveau disponible."
+    });
+    Object.assign(translations.es, {
+      badge_reserved: "Reservada",
+      btn_reserved: "Reservada",
+      fx_note: "Cambio del {day} · +{spread}%",
+      catalog_error: "La colección no está disponible en este momento. Actualice la página.",
+      video_missing: "El video de esta pieza aún no está disponible.",
+      checkout_pending: "El pago está en activación. Contacte al taller.",
+      checkout_taken: "Esta pieza acaba de ser reservada por otro coleccionista.",
+      payment_done: "Pago recibido. Le contactaremos sobre el envío y los aranceles.",
+      payment_cancelled: "Pago cancelado. La pieza vuelve a estar disponible."
+    });
+    Object.assign(translations.it, {
+      badge_reserved: "Riservato",
+      btn_reserved: "Riservato",
+      fx_note: "Cambio del {day} · +{spread}%",
+      catalog_error: "La collezione non è al momento disponibile. Aggiorna la pagina.",
+      video_missing: "Il video di questo pezzo non è ancora disponibile.",
+      checkout_pending: "Il pagamento è in attivazione. Contatta l'atelier.",
+      checkout_taken: "Questo pezzo è appena stato riservato da un altro collezionista.",
+      payment_done: "Pagamento ricevuto. Ti contatteremo per spedizione e dogana.",
+      payment_cancelled: "Pagamento annullato. Il pezzo è di nuovo disponibile."
+    });
+    Object.assign(translations.pt, {
+      badge_reserved: "Reservada",
+      btn_reserved: "Reservada",
+      fx_note: "Câmbio de {day} · +{spread}%",
+      catalog_error: "O acervo não está disponível neste momento. Atualize a página.",
+      video_missing: "O vídeo desta peça ainda não está disponível.",
+      checkout_pending: "O pagamento está em ativação. Fale com o ateliê.",
+      checkout_taken: "Esta peça acabou de ser reservada por outro colecionador.",
+      payment_done: "Pagamento recebido. Falaremos sobre envio e alfândega.",
+      payment_cancelled: "Pagamento cancelado. A peça está disponível de novo."
+    });
+
     // 6. RENDERIZADOR DINÂMICO DE CARDS COM SUPORTE MULTILÍNGUE
     function renderCards() {
       const container = document.getElementById('flutes-grid');
@@ -1148,6 +1080,7 @@
           : (item.specs?.tuning || '');
 
         const isAvailable = (item.status === 'available');
+        const isReserved = (item.status === 'reserved');
 
         return `
           <div class="flute-card bg-brand-card rounded-2xl border border-brand-border hover:border-brand-gold/40 transition-all duration-300 overflow-hidden flex flex-col group ${!isAvailable ? 'opacity-85' : ''}" 
@@ -1164,6 +1097,10 @@
               ${isAvailable ? `
                 <span class="absolute top-4 right-4 z-20 px-2.5 py-1 rounded-full bg-emerald-950/80 backdrop-blur-md border border-emerald-500/40 text-[10px] tracking-wider uppercase font-semibold text-emerald-300 flex items-center space-x-1">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping mr-1"></span> ${t.badge_available}
+                </span>
+              ` : isReserved ? `
+                <span class="absolute top-4 right-4 z-20 px-2.5 py-1 rounded-full bg-amber-950/80 backdrop-blur-md border border-amber-500/40 text-[10px] tracking-wider uppercase font-semibold text-amber-300">
+                  ${t.badge_reserved}
                 </span>
               ` : `
                 <span class="absolute top-4 right-4 z-20 px-3 py-1 rounded-full bg-red-950/80 backdrop-blur-md border border-red-500/40 text-[10px] tracking-widest uppercase font-bold text-red-300">
@@ -1201,17 +1138,22 @@
               <!-- Ação de Compra -->
               <div class="mt-6 pt-4 border-t border-brand-border flex items-center justify-between">
                 <div>
-                  <div class="text-xs text-brand-muted">${isAvailable ? t.price_label : t.final_price_label}</div>
+                  <div class="text-xs text-brand-muted">${(isAvailable || isReserved) ? t.price_label : t.final_price_label}</div>
                   <div class="text-xl font-serif font-bold text-brand-light">
-                    ${formatPrice(item.price_usd)}
+                    ${formatPrice(item)}
                   </div>
+                  ${fxNote()}
                 </div>
 
                 ${isAvailable ? `
-                  <a href="${item.stripe_url}" target="_blank" class="px-5 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-md hover:shadow-brand-gold/20 flex items-center space-x-1.5">
+                  <button type="button" onclick="startCheckout('${item.id}')" class="px-5 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-md hover:shadow-brand-gold/20 flex items-center space-x-1.5">
                     <span>${t.btn_acquire}</span>
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                  </a>
+                  </button>
+                ` : isReserved ? `
+                  <div class="px-5 py-2.5 rounded-xl bg-brand-border/80 text-amber-300/90 font-semibold text-xs tracking-wider uppercase border border-amber-500/30 cursor-not-allowed">
+                    ${t.btn_reserved}
+                  </div>
                 ` : `
                   <div class="px-5 py-2.5 rounded-xl bg-brand-border/80 text-brand-muted font-semibold text-xs tracking-wider uppercase border border-white/5 cursor-not-allowed">
                     ${t.btn_sold}
@@ -1324,6 +1266,7 @@
         : (item.specs?.tuning || '');
 
       const isAvailable = (item.status === 'available');
+      const isReserved = (item.status === 'reserved');
 
       document.getElementById('modal-opus').textContent = `Opus #${item.id} · ${isAvailable ? 'Signature Series' : 'Archive'}`;
       document.getElementById('modal-title').textContent = title;
@@ -1332,22 +1275,39 @@
       document.getElementById('modal-val-length').textContent = item.specs.length;
       document.getElementById('modal-lbl-tuning').textContent = `${t.tuning_label}:`;
       document.getElementById('modal-val-tuning').textContent = tuning;
-      document.getElementById('modal-lbl-price').textContent = isAvailable ? t.price_label : t.final_price_label;
-      document.getElementById('modal-val-price').innerHTML = formatPrice(item.price_usd);
+      document.getElementById('modal-lbl-price').textContent = (isAvailable || isReserved) ? t.price_label : t.final_price_label;
+      document.getElementById('modal-val-price').innerHTML = formatPrice(item) + fxNote();
+
+      // Vídeo real da peça (R2 via /api/media) ou aviso quando ainda não há vídeo
+      const videoEl = document.getElementById('modal-video');
+      const placeholder = document.getElementById('modal-video-placeholder');
+      if (videoEl && placeholder) {
+        if (item.video_url) {
+          videoEl.src = item.video_url;
+          videoEl.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+        } else {
+          videoEl.removeAttribute('src');
+          videoEl.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+          const prompt = document.getElementById('modal-video-prompt');
+          if (prompt) prompt.textContent = t.video_missing;
+        }
+      }
 
       // Botão de Compra no Modal
       const actionBox = document.getElementById('modal-action-box');
       if (isAvailable) {
         actionBox.innerHTML = `
-          <a href="${item.stripe_url}" target="_blank" class="w-full py-3.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-lg hover:shadow-brand-gold/30 flex items-center justify-center space-x-2">
+          <button type="button" onclick="startCheckout('${item.id}')" class="w-full py-3.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-lg hover:shadow-brand-gold/30 flex items-center justify-center space-x-2">
             <span>${t.btn_acquire}</span>
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-          </a>
+          </button>
         `;
       } else {
         actionBox.innerHTML = `
-          <div class="w-full py-3.5 rounded-xl bg-brand-border/80 text-brand-muted font-semibold text-xs tracking-wider uppercase border border-white/5 text-center cursor-not-allowed">
-            ${t.btn_sold}
+          <div class="w-full py-3.5 rounded-xl bg-brand-border/80 ${isReserved ? 'text-amber-300/90 border-amber-500/30' : 'text-brand-muted border-white/5'} font-semibold text-xs tracking-wider uppercase border text-center cursor-not-allowed">
+            ${isReserved ? t.btn_reserved : t.btn_sold}
           </div>
         `;
       }
@@ -1359,6 +1319,12 @@
 
     function closeVideoModal() {
       const modal = document.getElementById('video-modal');
+      const videoEl = document.getElementById('modal-video');
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+      }
       modal.classList.add('hidden');
       document.body.style.overflow = 'auto';
     }
@@ -1371,75 +1337,9 @@
       if (e.target.id === 'video-modal') closeVideoModal();
     });
 
-    // 10. PAGINAÇÃO (CARREGAR MAIS PEÇAS DO ACERVO)
-    function loadMoreFlutes() {
-      const moreFlutes = [
-        {
-          id: "034",
-          type: "naf",
-          type_label: { en: "NAF Style", fr: "Style NAF", es: "Estilo NAF", it: "Stile NAF", pt: "Estilo NAF" },
-          status: "sold",
-          price_usd: 390,
-          title: {
-            en: "Grand Bass Flute in D Minor (432 Hz)",
-            fr: "Grande Flûte Basse en Ré Mineur (432 Hz)",
-            es: "Gran Flauta Baja en Re Menor (432 Hz)",
-            it: "Grande Flauto Basso in Re Minore (432 Hz)",
-            pt: "Grande Flauta Baixo em Ré Menor (432 Hz)"
-          },
-          desc: {
-            en: "Deep seismic frequency with profound meditation resonance. Giant diameter cured bamboo.",
-            fr: "Fréquence sismique profonde avec résonance de méditation. Bambou géant.",
-            es: "Frecuencia sísmica profunda con resonancia meditativa. Bambú gigante de gran calibre.",
-            it: "Frequenza sismica profonda per meditazione. Bambù gigante.",
-            pt: "Frequência telúrica profunda para meditação. Bambu gigante de grande calibre curado ao fogo."
-          },
-          specs: {
-            length: "82 cm",
-            tuning: { en: "Delivered (USA)", fr: "Livrée (USA)", es: "Entregada (EE.UU.)", it: "Consegnata (USA)", pt: "Entregue (EUA)" }
-          },
-          stripe_url: "#"
-        },
-        {
-          id: "031",
-          type: "transverse",
-          type_label: { en: "Transverse", fr: "Traversière", es: "Transversal", it: "Traverso", pt: "Transversal" },
-          status: "sold",
-          price_usd: 310,
-          title: {
-            en: "Celtic Folk Bamboo Flute in D (440 Hz)",
-            fr: "Flûte Celtique en Bambou en Ré (440 Hz)",
-            es: "Flauta Celta de Bambú en Re (440 Hz)",
-            it: "Flauto Celtico in Bambù in Re (440 Hz)",
-            pt: "Flauta Celta em Bambu em Ré Maior (440 Hz)"
-          },
-          desc: {
-            en: "Fast embouchure response tuned for Irish reels and jigs. Natural burnt finish.",
-            fr: "Réponse d'embouchure rapide accordée pour les reels irlandais. Finition brûlée naturelle.",
-            es: "Embocadura de rápida respuesta para música celta. Acabado natural al fuego.",
-            it: "Risposta rapida del becco accordata per folk celtico. Finitura naturale a fuoco.",
-            pt: "Resposta rápida de embocadura para música celta e folk. Acabamento rústico ao fogo."
-          },
-          specs: {
-            length: "62 cm",
-            tuning: { en: "Delivered (Germany)", fr: "Livrée (Allemagne)", es: "Entregada (Alemania)", it: "Consegnata (Germania)", pt: "Entregue (Alemanha)" }
-          },
-          stripe_url: "#"
-        }
-      ];
-
-      flutesData.push(...moreFlutes);
-      renderCards();
-
-      const btn = document.getElementById('btn-load-more');
-      btn.innerHTML = `<span>All Pieces Loaded</span>`;
-      btn.classList.add('opacity-50', 'cursor-not-allowed');
-      btn.onclick = null;
-    }
-
     // Inicialização
     setLanguage('en');
-    renderCards();
+    loadCatalog();
   </script>
 
 </body>
