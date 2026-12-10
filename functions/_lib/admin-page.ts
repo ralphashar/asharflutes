@@ -364,11 +364,19 @@ const PANEL_SCRIPT = `
     say('spread-msg', 'Spread salvo: ' + percent.toFixed(2) + '% sobre o câmbio.', 'ok');
   }
 
+  async function createPixKey() {
+    say('pix-msg', 'Criando a chave Pix no sandbox…');
+    var res = await api('/api/admin/asaas/pix-key', 'POST', {});
+    if (!res.ok) { say('pix-msg', res.data.error || 'Falha ao criar a chave Pix.', 'error'); return; }
+    say('pix-msg', 'Chave Pix criada (' + (res.data.key && res.data.key.status ? res.data.key.status : 'ok') + '). Agora dá para habilitar o Pix no Checkout.', 'ok');
+  }
+
   $('save').addEventListener('click', save);
   $('reset').addEventListener('click', resetForm);
   $('translate').addEventListener('click', translate);
   $('upload').addEventListener('click', upload);
   $('save-spread').addEventListener('click', saveSpread);
+  $('pix-key').addEventListener('click', createPixKey);
 
   loadSpread();
   loadPieces();
@@ -402,6 +410,8 @@ export function panelPage(): string {
     <p class="msg" id="spread-msg"></p>
     <p class="muted">O câmbio é fixado uma vez por dia (UTC) e vale para a vitrine e para o checkout.
       O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
+    <p class="muted">Sandbox do Asaas: <button id="pix-key" type="button">criar chave Pix de teste</button>
+      <span class="msg" id="pix-msg"></span></p>
   </section>
 
   <section>

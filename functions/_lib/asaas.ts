@@ -241,6 +241,85 @@ export async function confirmSandboxPayment(
   return { ok: true, status };
 }
 
+/**
+ * Aprova a conta no sandbox (simulacao; nao existe em producao).
+ *
+ * Sem isso, o Asaas recusa a criacao de chave Pix: *"A sua conta ainda nao esta
+ * totalmente aprovada para utilizar o Pix"*. A aprovacao e automatica no sandbox
+ * (POST /v3/sandbox/myAccount/approve).
+ */
+export async function approveSandboxAccount(
+  env: AsaasEnv,
+): Promise<{ ok: boolean; status?: string; error?: string }> {
+  if ((env.ASAAS_ENVIRONMENT ?? 'sandbox').toLowerCase() !== 'sandbox') {
+    return { ok: false, error: 'aprovacao de conta so existe no sandbox' };
+  }
+  const res = await request(env, 'POST', '/sandbox/myAccount/approve');
+  if (!res.ok) return { ok: false, error: res.error };
+  const general = (res.data.general ?? {}) as Record<string, unknown>;
+  const status = typeof general.status === 'string' ? general.status : undefined;
+  return { ok: true, status };
+}
+
+/** Situacao cadastral da conta (comercial, banco, documentacao, geral). */
+export async function getAccountStatus(
+  env: AsaasEnv,
+): Promise<{ ok: boolean; status?: Record<string, string>; error?: string }> {
+  const res = await request(env, 'GET', '/myAccount/status');
+  if (!res.ok) return { ok: false, error: res.error };
+  const status: Record<string, string> = {};
+  for (const campo of ['commercialInfo', 'bankAccountInfo', 'documentation', 'general']) {
+    const bloco = res.data[campo] as Record<string, unknown> | undefined;
+    status[campo] = typeof bloco?.status === 'string' ? bloco.status : 'desconhecido';
+  }
+  return { ok: true, status };
+}
+
+/* ------------------------------------------------------------------ */
+/* Chave Pix                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Cria uma chave Pix aleatoria (EVP) na conta.
+ *
+ * Sem chave Pix cadastrada, o Asaas recusa a criacao de cobrancas de Pix
+ * ("Para gerar cobrancas com Pix e necessario criar uma chave Pix no Asaas").
+ * O tipo aceito pela API e apenas `EVP` (chave aleatoria); os demais tipos
+ * (CPF/CNPJ/e-mail/telefone) sao cadastrados no painel.
+ */
+export async function createPixKey(
+  env: AsaasEnv,
+  type = 'EVP',
+): Promise<{ ok: boolean; key?: { id: string; key: string; status: string }; error?: string }> {
+  const res = await request(env, 'POST', '/pix/addressKeys', { type });
+  if (!res.ok) return { ok: false, error: res.error };
+  const id = typeof res.data.id === 'string' ? res.data.id : undefined;
+  const key = typeof res.data.key === 'string' ? res.data.key : undefined;
+  if (!id || !key) return { ok: false, error: 'Asaas nao devolveu a chave Pix' };
+  return {
+    ok: true,
+    key: { id, key, status: typeof res.data.status === 'string' ? res.data.status : '' },
+  };
+}
+
+/** Lista as chaves Pix cadastradas na conta. */
+export async function listPixKeys(
+  env: AsaasEnv,
+): Promise<{ ok: boolean; keys?: { id: string; key: string; status: string; type: string }[]; error?: string }> {
+  const res = await request(env, 'GET', '/pix/addressKeys');
+  if (!res.ok) return { ok: false, error: res.error };
+  const lista = Array.isArray(res.data.pixKeys) ? (res.data.pixKeys as Record<string, unknown>[]) : [];
+  return {
+    ok: true,
+    keys: lista.map((k) => ({
+      id: String(k.id ?? ''),
+      key: String(k.key ?? ''),
+      status: String(k.status ?? ''),
+      type: String(k.type ?? ''),
+    })),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Checkout (tela de pagamento hospedada)                              */
 /* ------------------------------------------------------------------ */
