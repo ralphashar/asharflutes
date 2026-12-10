@@ -61,6 +61,11 @@ function faltando(env: Env): string[] {
   return ausentes;
 }
 
+/** O aviso esta desligado (`EMAIL_SENDING_ENABLED = "off"`)? */
+export function avisoDesligado(env: Env): boolean {
+  return (env.EMAIL_SENDING_ENABLED ?? 'off').toLowerCase() === 'off';
+}
+
 export interface AvisoVenda {
   orderId: string;
   /** `paid` ou `paid_pending_review`. */
@@ -73,7 +78,7 @@ export interface AvisoVenda {
  * Monta e envia o aviso de venda. Devolve o resultado; **nao lanca**.
  */
 export async function notificarVendaPaga(env: Env, dados: AvisoVenda): Promise<ResultadoAviso> {
-  if ((env.EMAIL_SENDING_ENABLED ?? 'off').toLowerCase() === 'off') {
+  if (avisoDesligado(env)) {
     return { ok: false, error: 'envio desativado' };
   }
 
@@ -167,7 +172,14 @@ export async function notificarVendaPaga(env: Env, dados: AvisoVenda): Promise<R
         authorization: `Bearer ${token}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ to: para, from: de, subject: assunto, html, text: texto }),
+      body: JSON.stringify({
+        to: para,
+        from: de,
+        reply_to: env.EMAIL_REPLY_TO ?? para,
+        subject: assunto,
+        html,
+        text: texto,
+      }),
     });
 
     if (!res.ok) {
@@ -187,6 +199,12 @@ export async function notificarVendaPaga(env: Env, dados: AvisoVenda): Promise<R
  * Nunca lanca: quem chama e o webhook, e o webhook nao pode falhar por e-mail.
  */
 export async function avisarVenda(env: Env, dados: AvisoVenda): Promise<ResultadoAviso> {
+  // Desligado: nao marca nada no pedido. Sem isso, toda venda mostraria
+  // "falhou: envio desativado" na coluna Aviso do painel.
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'envio desativado' };
+  }
+
   let resultado: ResultadoAviso;
   try {
     resultado = await notificarVendaPaga(env, dados);
@@ -212,6 +230,10 @@ export async function avisarVenda(env: Env, dados: AvisoVenda): Promise<Resultad
  * E-mail de teste, disparado pelo painel. Nao grava nada no pedido.
  */
 export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'o aviso esta desligado (EMAIL_SENDING_ENABLED = "off")' };
+  }
+
   const token = env.EMAIL_SENDING_TOKEN;
   const conta = env.CLOUDFLARE_ACCOUNT_ID;
   const para = env.EMAIL_TO;
@@ -229,6 +251,7 @@ export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAv
       body: JSON.stringify({
         to: para,
         from: de,
+        reply_to: env.EMAIL_REPLY_TO ?? para,
         subject: `Teste de aviso de venda — Ashar Flutes — ${agora}`,
         text: `Teste do aviso de venda.\n\nSe voce esta lendo isto, o envio de e-mail esta funcionando.\nEnviado em ${agora}.\nPainel: ${origem}/admin`,
         html:

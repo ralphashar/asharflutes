@@ -47,6 +47,8 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Destinatario do aviso. */
   EMAIL_TO?: string;
+  /** Respostas do aviso vao para ca (o remetente nao tem caixa postal). */
+  EMAIL_REPLY_TO?: string;
 
   /** Banco de pecas, pedidos, configuracoes e cambio do dia. */
   DB: D1Database;  /** Bucket de videos. */

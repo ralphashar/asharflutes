@@ -44,6 +44,9 @@ EMAIL_SENDING_ENABLED = "off"
 EMAIL_FROM = "pedidos@asharflutes.com"
 # Destinatario do aviso de venda.
 EMAIL_TO = "contato@flautanativa.com"
+# Respostas: o remetente acima nao tem caixa postal, entao a resposta vai
+# para a caixa de verdade do atelie.
+EMAIL_REPLY_TO = "contato@flautanativa.com"
 
 [[d1_databases]]
 binding = "DB"
