@@ -445,8 +445,10 @@ const PANEL_SCRIPT = `
   function abrirConfig() {
     sincronizarControles();
     atualizarListaModelos();
-    var dlg = $('config');
-    if (dlg && dlg.showModal) dlg.showModal();
+    var dlg = $('config-dialog');
+    if (!dlg) { console.error('[painel] janela de configuracao nao encontrada'); return; }
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.setAttribute('open', 'open');
   }
 
   function atualizarListaModelos() {
@@ -1126,8 +1128,10 @@ const PANEL_SCRIPT = `
   aoEvento('tema', 'click', alternarTema);
   aoEvento('config', 'click', abrirConfig);
   aoEvento('config-fechar', 'click', function () {
-    var dlg = $('config');
-    if (dlg && dlg.close) dlg.close();
+    var dlg = $('config-dialog');
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
   });
   aoEvento('pref-tema', 'change', function () {
     var layout = blocoAtual();
@@ -1367,7 +1371,7 @@ export function panelPage(): string {
   </section>
 </main>
 
-<dialog id="config">
+<dialog id="config-dialog">
   <div class="config-topo">
     <h2>Configurar o painel</h2>
     <button id="config-fechar" type="button">Fechar</button>
