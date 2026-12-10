@@ -85,8 +85,18 @@ interface FormFields {
   postalCode: string;
   city: string;
   state: string;
-  country: string;
 }
+
+/**
+ * Pais do comprador: **fixo em Brasil**.
+ *
+ * Este checkout e so para compra nacional (o BRL so aparece para o site em
+ * portugues) e o campo nunca vai para o Asaas — o `createCustomer` envia
+ * nome, e-mail, CPF/CNPJ, celular e endereco; o Asaas identifica o cliente
+ * como brasileiro pelo CPF/CNPJ e completa cidade e estado pelo CEP. O valor
+ * fica gravado no pedido para o atelie (e para o e-mail de confirmacao).
+ */
+const PAIS = 'BRA';
 
 function leCampos(form: FormData): FormFields {
   const get = (nome: string): string => String(form.get(nome) ?? '').trim();
@@ -102,7 +112,6 @@ function leCampos(form: FormData): FormFields {
     postalCode: somenteDigitos(get('postal_code')),
     city: get('city'),
     state: get('state').toUpperCase().slice(0, 2),
-    country: (get('country') || 'BRA').toUpperCase().slice(0, 3),
   };
 }
 
@@ -193,11 +202,8 @@ ${SITE_HEADER_HTML}
         <label>Estado (UF)
           <input name="state" maxlength="2" value="${v.state ?? ''}">
         </label>
-        <label>País (sigla)
-          <input name="country" maxlength="3" value="${v.country ?? 'BRA'}">
-        </label>
       </div>
-      <p class="obs">O CEP é o que o Asaas usa para completar cidade e estado; o número do endereço vai em campo separado, como ele exige. O endereço de entrega é diferente do endereço de cobrança do cartão — a Fatura permite informar os dois.</p>
+      <p class="obs">O CEP é o que o Asaas usa para completar cidade e estado; o número do endereço vai em campo separado, como ele exige. O endereço de entrega é diferente do endereço de cobrança do cartão — a Fatura permite informar os dois. A compra em reais é só para o Brasil: o país fica Brasil.</p>
     </fieldset>
     <button type="submit">Ir para a Fatura segura</button>
   </form>
@@ -379,7 +385,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         postal_code: campos.postalCode,
         city: campos.city,
         state: campos.state,
-        country: campos.country,
+        country: PAIS,
       }),
     )
     .run();

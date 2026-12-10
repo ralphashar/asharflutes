@@ -19,17 +19,19 @@ export const PAGE_HEADERS = {
 const STYLE = `
   :root {
     color-scheme: dark;
-    --fundo: #141414; --superficie: #1c1b19; --campo: #121110; --botao: #24221f;
-    --borda: #2c2a26; --borda-forte: #3a3732;
-    --texto: #e8e2d6; --texto-suave: #a9a294; --texto-fraco: #7d776b;
-    --ouro: #d9a95c; --ouro-texto: #17150f; --erro: #e88b7d; --ok: #8fd0a0;
+    /* Mesma paleta da vitrine (functions/_lib/site-style.ts): verde musgo, ouro
+       e salvia. O painel e parte do mesmo produto. */
+    --fundo: #07120a; --superficie: #0f2216; --campo: #0a1a11; --botao: #162a1d;
+    --borda: #1b3824; --borda-forte: #2a4a34;
+    --texto: #f5f2eb; --texto-suave: #94a599; --texto-fraco: #71836f;
+    --ouro: #c99a5b; --ouro-texto: #0b1b11; --erro: #e8b7ac; --ok: #a8d6b5;
     --piso: 50%; --largura: 70rem;
   }
   html[data-tema="claro"] {
     color-scheme: light;
-    --fundo: #f4f1ea; --superficie: #ffffff; --campo: #ffffff; --botao: #efe9df;
-    --borda: #ded7ca; --borda-forte: #c6bcaa;
-    --texto: #241f18; --texto-suave: #6b6357; --texto-fraco: #8b8375;
+    --fundo: #f2efe7; --superficie: #ffffff; --campo: #ffffff; --botao: #e9e3d6;
+    --borda: #ddd5c4; --borda-forte: #c4b9a3;
+    --texto: #1d2a20; --texto-suave: #5d6b5e; --texto-fraco: #7d8a7c;
     --ouro: #8a6a28; --ouro-texto: #ffffff; --erro: #a5382a; --ok: #2f7d46;
   }
   * { box-sizing: border-box; }
