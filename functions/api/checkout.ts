@@ -16,24 +16,7 @@
 
 import type { Env } from '../_lib/env';
 import { json, readJson } from '../_lib/env';
-import {
-  getPiece,
-  insertOrder,
-  markOrder,
-  releaseExpiredReservations,
-  releaseReservation,
-  reservePiece,
-  setOrderGatewayRef,
-} from '../_lib/db';
-import { computePrices, getDailyRates, getSpread } from '../_lib/pricing';
-import { createCheckoutSession } from '../_lib/stripe';
-
-/**
- * Validade da reserva. A Stripe aceita `expires_at` de 30 minutos a 24 horas;
- * usamos 35 minutos para ficar acima do minimo mesmo com o atraso entre a
- * criacao da sessao e o registro.
- */
-export const RESERVE_TTL_MS = 35 * 60 * 1000;
+import { iniciarCheckoutStripe } from '../_lib/checkout-flow';
 
 const PIECE_ID_RE = /^\d{3}$/;
 
@@ -67,74 +50,31 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return json({ error: 'Stripe nao configurado', code: 'stripe_not_configured' }, 503);
   }
 
-  const now = Date.now();
-  await releaseExpiredReservations(env.DB, now);
-
-  const piece = await getPiece(env.DB, pieceId);
-  if (!piece) return json({ error: 'peca nao encontrada' }, 404);
-  if (piece.status !== 'available') {
-    return json({ error: 'peca indisponivel', code: 'unavailable' }, 409);
-  }
-
-  const [fx, spread] = await Promise.all([getDailyRates(env.DB, env, now), getSpread(env.DB, env)]);
-  const prices = computePrices(piece.price_brl, fx, spread);
-  const amount = currency === 'usd' ? prices.usd : prices.eur;
-  if (!amount || amount <= 0) {
-    return json({ error: 'cambio indisponivel no momento', code: 'no_fx' }, 503);
-  }
-
-  const orderId = `ASHAR-${piece.id}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-  const expiresAt = now + RESERVE_TTL_MS;
-
-  const reserved = await reservePiece(env.DB, piece.id, orderId, expiresAt, now);
-  if (!reserved) {
-    return json({ error: 'peca indisponivel', code: 'unavailable' }, 409);
-  }
-
-  await insertOrder(env.DB, {
-    id: orderId,
-    pieceId: piece.id,
+  // Toda a compra (preco no servidor, reserva atomica e sessao de pagamento)
+  // vive em `_lib/checkout-flow.ts`, compartilhado com a rota GET /comprar.
+  const resultado = await iniciarCheckoutStripe(env, {
+    pieceId,
     currency,
-    amount,
-    gateway: 'stripe',
-    expiresAt,
-    now,
+    origin: new URL(request.url).origin,
   });
 
-  let session;
-  try {
-    session = await createCheckoutSession({
-      secretKey: env.STRIPE_SECRET_KEY,
-      orderId,
-      pieceId: piece.id,
-      title: `${piece.title_pt} — Opus #${piece.id}`,
-      description: [piece.type_label, piece.length, piece.tuning].filter(Boolean).join(' · '),
-      currency,
-      amount,
-      expiresAtMs: expiresAt,
-      origin: new URL(request.url).origin,
-    });
-  } catch {
-    // Falha ao falar com a Stripe: a peca volta ao ar, sem reserva pendente.
-    await releaseReservation(env.DB, piece.id, orderId, now);
-    await markOrder(env.DB, orderId, 'expired');
-    return json({ error: 'nao foi possivel iniciar o pagamento', code: 'gateway_error' }, 502);
+  if (!resultado.ok) {
+    return json(
+      {
+        error: resultado.error,
+        code: resultado.code ?? 'checkout_error',
+        piece_status: resultado.pieceStatus ?? null,
+      },
+      resultado.status,
+    );
   }
-
-  if (!session.url) {
-    await releaseReservation(env.DB, piece.id, orderId, now);
-    await markOrder(env.DB, orderId, 'expired');
-    return json({ error: 'gateway nao devolveu a url de pagamento', code: 'gateway_error' }, 502);
-  }
-
-  await setOrderGatewayRef(env.DB, orderId, session.id);
 
   return json({
     mode: 'redirect',
-    url: session.url,
-    order_id: orderId,
-    currency,
-    amount,
-    expires_at: Math.floor(expiresAt / 1000),
+    url: resultado.url,
+    order_id: resultado.orderId,
+    currency: resultado.currency,
+    amount: resultado.amount,
+    expires_at: Math.floor(resultado.expiresAt / 1000),
   });
 };

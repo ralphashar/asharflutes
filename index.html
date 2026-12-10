@@ -705,6 +705,43 @@
       }
     }
 
+    // Link de compra para enviar por e-mail/WhatsApp.
+    // A URL da Stripe expira em 35 minutos e carrega um fragmento (#fid...) que
+    // se perde ao copiar e colar; o link nosso e ours: vale enquanto a peca
+    // estiver disponivel, e quem abre cai direto na pagina de pagamento.
+    function copyBuyLink(pieceId) {
+      const t = translations[currentLang] || translations.en;
+      const cur = currentCurrency.toLowerCase();
+      const path = cur === 'brl'
+        ? `/checkout/brl?peca=${pieceId}`
+        : `/comprar?peca=${pieceId}&moeda=${cur}`;
+      const url = window.location.origin + path;
+
+      const aviso = () => showNotice(t.link_copied);
+      const antigo = () => {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          aviso();
+        } catch (e) {
+          showNotice(url);
+        }
+        document.body.removeChild(ta);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(aviso).catch(antigo);
+      } else {
+        antigo();
+      }
+    }
+
     function updateMobilePill() {
       const pill = document.getElementById('mobile-current-lang-cur');
       if (pill) {
@@ -740,6 +777,8 @@
         price_label: "All-Inclusive Price",
         final_price_label: "Archived Price",
         btn_acquire: "Acquire Piece",
+        btn_copy_link: "Copy purchase link",
+        link_copied: "Purchase link copied.",
         btn_sold: "Sold Out",
         modal_ask_maker: "Questions about this piece? Ask the maker",
         load_more_btn: "Load More Archived Pieces",
@@ -797,6 +836,8 @@
         price_label: "Prix Tout Inclus",
         final_price_label: "Prix d'Archive",
         btn_acquire: "Acquérir la Pièce",
+        btn_copy_link: "Copier le lien d'achat",
+        link_copied: "Lien d'achat copié.",
         btn_sold: "Épuisé",
         modal_ask_maker: "Des questions sur cette pièce ? Contactez le luthier",
         load_more_btn: "Charger Plus d'Archives",
@@ -854,6 +895,8 @@
         price_label: "Precio Todo Incluido",
         final_price_label: "Precio de Archivo",
         btn_acquire: "Adquirir Pieza",
+        btn_copy_link: "Copiar enlace de compra",
+        link_copied: "Enlace de compra copiado.",
         btn_sold: "Agotado",
         modal_ask_maker: "¿Preguntas sobre esta pieza? Consulte al artesano",
         load_more_btn: "Cargar Más Obras del Acervo",
@@ -911,6 +954,8 @@
         price_label: "Prezzo Tutto Incluso",
         final_price_label: "Prezzo d'Archivio",
         btn_acquire: "Acquista il Pezzo",
+        btn_copy_link: "Copia link di acquisto",
+        link_copied: "Link di acquisto copiato.",
         btn_sold: "Esaurito",
         modal_ask_maker: "Domande su questo pezzo? Chiedi al costruttore",
         load_more_btn: "Carica Altri Pezzi d'Archivio",
@@ -968,6 +1013,8 @@
         price_label: "Valor Total da Peça",
         final_price_label: "Valor do Acervo",
         btn_acquire: "Adquirir Esta Peça",
+        btn_copy_link: "Copiar link de compra",
+        link_copied: "Link de compra copiado.",
         btn_sold: "Peça Vendida",
         modal_ask_maker: "Dúvidas sobre esta peça? Fale com o artesão",
         load_more_btn: "Carregar Mais Peças do Acervo",
@@ -1147,10 +1194,13 @@
                 </div>
 
                 ${isAvailable ? `
-                  <button type="button" onclick="startCheckout('${item.id}')" class="px-5 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-md hover:shadow-brand-gold/20 flex items-center space-x-1.5">
-                    <span>${t.btn_acquire}</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                  </button>
+                  <div class="flex flex-col items-end gap-2">
+                    <button type="button" onclick="startCheckout('${item.id}')" class="px-5 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-black font-semibold text-xs tracking-wider uppercase transition shadow-md hover:shadow-brand-gold/20 flex items-center space-x-1.5">
+                      <span>${t.btn_acquire}</span>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    </button>
+                    <button type="button" onclick="copyBuyLink('${item.id}')" class="text-[10px] text-brand-muted hover:text-brand-gold transition tracking-wider uppercase">${t.btn_copy_link}</button>
+                  </div>
                 ` : isReserved ? `
                   <div class="px-5 py-2.5 rounded-xl bg-brand-border/80 text-amber-300/90 font-semibold text-xs tracking-wider uppercase border border-amber-500/30 cursor-not-allowed">
                     ${t.btn_reserved}
@@ -1304,6 +1354,7 @@
             <span>${t.btn_acquire}</span>
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
           </button>
+          <button type="button" onclick="copyBuyLink('${item.id}')" class="w-full py-2 text-[10px] text-brand-muted hover:text-brand-gold transition tracking-wider uppercase">${t.btn_copy_link}</button>
         `;
       } else {
         actionBox.innerHTML = `
