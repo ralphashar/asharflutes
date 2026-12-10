@@ -22,13 +22,11 @@ CHECKOUT_STRIPE = "on"
 # 'off' desliga o checkout em BRL (Asaas). Qualquer outro valor liga.
 CHECKOUT_ASAAS = "on"
 # Ambiente do Asaas: 'sandbox' (padrao) ou 'production'.
-ASAAS_ENVIRONMENT = "sandbox"
 # Formas de pagamento liberadas no Checkout do Asaas (so PIX e CREDIT_CARD).
 # O Pix exige uma chave Pix cadastrada na conta do Asaas.
 # TEMPORARIO: so cartao, enquanto a chave Pix da conta nao existir. Voltar para
 # "PIX,CREDIT_CARD" assim que a chave for criada (exige novo deploy: o Pages
 # congela as variaveis no deploy).
-ASAAS_BILLING_TYPES = "CREDIT_CARD"
 # Parcelas maxima oferecidas ao comprador no Checkout do Asaas (Pix ou cartao).
 # A API aceita de 1 a 21; 10x e o teto negociado para o cartao.
 ASAAS_MAX_INSTALLMENTS = "10"
