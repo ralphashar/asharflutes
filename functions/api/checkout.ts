@@ -50,7 +50,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (!PIECE_ID_RE.test(pieceId)) return json({ error: 'peca invalida' }, 400);
   if (currency === 'brl') {
-    return json({ error: 'checkout em BRL ainda nao disponivel', code: 'not_implemented' }, 501);
+    // O BRL passa pelo formulario de dados do comprador (o Asaas nao coleta
+    // endereco na Fatura hospedada). O site leva para a nossa pagina.
+    if ((env.CHECKOUT_ASAAS ?? 'on').toLowerCase() === 'off') {
+      return json({ error: 'checkout em BRL desativado', code: 'checkout_off' }, 501);
+    }
+    return json({
+      mode: 'form',
+      url: `/checkout/brl?peca=${encodeURIComponent(pieceId)}`,
+      piece_id: pieceId,
+    });
   }
   if (currency !== 'usd' && currency !== 'eur') return json({ error: 'moeda invalida' }, 400);
 

@@ -1,0 +1,366 @@
+/**
+ * /checkout/brl — Onda 3' (2026-12-09).
+ *
+ * Checkout em BRL pelo Asaas. Aqui a **Fatura hospedada do Asaas nao coleta
+ * endereco**, entao os dados do comprador (nome, e-mail, CPF/CNPJ, telefone e
+ * endereco) sao colhados no nosso formulario antes de criar a cobranca — e
+ * depois enviados ao Asaas junto com o cliente.
+ *
+ * O valor cobrado e sempre o preco em BRL cadastrado no painel (sem spread):
+ * nao ha cambio em BRL.
+ *
+ * GET  /checkout/brl?peca=042  -> formulario
+ * POST /checkout/brl            -> cria cliente + cobranca e leva para a Fatura
+ *
+ * A reserva da peca acontece antes da cobranca (uma instrucao condicional no
+ * D1). Se qualquer passo da Asaas falhar, a reserva e devolvida e nada fica
+ * pendurado.
+ */
+
+import type { Env } from '../_lib/env';
+import { getPiece, insertOrder, releaseReservation, reservePiece } from '../_lib/db';
+import { createCustomer, createInvoice, isValidCpfCnpj } from '../_lib/asaas';
+
+const CSRF_COOKIE = 'ashar_csrf';
+
+const STYLE = `
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e0e; color: #e8e2d6; font: 16px/1.6 system-ui, -apple-system, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  .marca { font-size: .72rem; letter-spacing: .3em; text-transform: uppercase; color: #d9a95c; }
+  h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 1.7rem; margin: .6rem 0 .4rem; color: #f3ede1; }
+  .resumo { border: 1px solid #2e2b27; background: #1a1917; border-radius: 14px; padding: 1rem 1.2rem; margin: 1.2rem 0 1.8rem; }
+  .resumo .peca { font-size: .95rem; color: #f3ede1; }
+  .resumo .valor { font-family: Georgia, serif; font-size: 1.5rem; color: #d9a95c; margin-top: .3rem; }
+  form { border: 1px solid #2e2b27; background: #1a1917; border-radius: 14px; padding: 1.4rem; }
+  fieldset { border: 0; margin: 0 0 1.4rem; padding: 0; }
+  legend { font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: #d9a95c; margin-bottom: .8rem; }
+  .linha { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  label { display: grid; gap: .3rem; font-size: .8rem; color: #a9a294; margin-bottom: .8rem; }
+  input { width: 100%; padding: .55rem .65rem; border-radius: 8px; border: 1px solid #3a3732; background: #121110;
+          color: #e8e2d6; font: inherit; }
+  input:focus { outline: none; border-color: #d9a95c; }
+  .obs { font-size: .8rem; color: #7d776b; margin: .4rem 0 1rem; }
+  .erro { border-left: 3px solid #8a4438; padding: .8rem 1rem; background: #1d1615; border-radius: 0 8px 8px 0;
+          color: #e8b9b0; font-size: .9rem; margin-bottom: 1.2rem; }
+  button { width: 100%; padding: .85rem 1rem; border: 0; border-radius: 10px; background: #d9a95c; color: #17150f;
+           font-weight: 700; font-size: .9rem; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  a.volta { display: inline-block; margin-top: 1.2rem; color: #d9a95c; font-size: .85rem; text-decoration: none; }
+`;
+
+function reais(centavos: number): string {
+  return `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function somenteDigitos(valor: string): string {
+  return valor.replace(/\D+/g, '');
+}
+
+/** Data de vencimento (America/Sao_Paulo) em `YYYY-MM-DD`, N dias a frente. */
+function dataVencimento(diasAhead: number): string {
+  const agoraBrasilia = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const alvo = new Date(agoraBrasilia.getTime() + diasAhead * 24 * 60 * 60 * 1000);
+  return alvo.toISOString().slice(0, 10);
+}
+
+function novoToken(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function compara(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+interface FormFields {
+  name: string;
+  email: string;
+  cpfCnpj: string;
+  phone: string;
+  street: string;
+  number: string;
+  complement: string;
+  neighborhood: string;
+  postalCode: string;
+  city: string;
+  state: string;
+  country: string;
+}
+
+function leCampos(form: FormData): FormFields {
+  const get = (nome: string): string => String(form.get(nome) ?? '').trim();
+  return {
+    name: get('name'),
+    email: get('email'),
+    cpfCnpj: somenteDigitos(get('cpf_cnpj')),
+    phone: somenteDigitos(get('phone')),
+    street: get('street'),
+    number: get('number'),
+    complement: get('complement'),
+    neighborhood: get('neighborhood'),
+    postalCode: somenteDigitos(get('postal_code')),
+    city: get('city'),
+    state: get('state').toUpperCase().slice(0, 2),
+    country: (get('country') || 'BRA').toUpperCase().slice(0, 3),
+  };
+}
+
+function valida(c: FormFields): string | null {
+  if (c.name.length < 3) return 'Informe seu nome completo.';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) return 'Informe um e-mail válido.';
+  if (!isValidCpfCnpj(c.cpfCnpj)) return 'CPF ou CNPJ inválido. Confira os dígitos.';
+  if (c.phone.length < 10) return 'Informe um telefone com DDD.';
+  if (!c.street || !c.number) return 'Informe o endereço (logradouro e número).';
+  if (c.postalCode.length !== 8) return 'Informe o CEP com 8 dígitos.';
+  if (!c.city || !c.state) return 'Informe cidade e estado.';
+  return null;
+}
+
+function pagina(
+  pecaId: string,
+  tituloPeca: string,
+  valorCentavos: number,
+  csrfToken: string,
+  erro?: string,
+  valores?: Partial<FormFields>,
+): string {
+  const v = valores ?? {};
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Finalizar compra — Ashar Flutes</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main>
+  <span class="marca">Ashar Flutes · Atelier</span>
+  <h1>Finalizar compra</h1>
+  <div class="resumo">
+    <div class="peca">Opus #${pecaId} — ${tituloPeca}</div>
+    <div class="valor">${reais(valorCentavos)}</div>
+    <div class="obs">Peça única: a reserva vale enquanto a Fatura não for paga ou cancelada.</div>
+  </div>
+  ${erro ? `<div class="erro">${erro}</div>` : ''}
+  <form method="post" action="/checkout/brl">
+    <input type="hidden" name="piece_id" value="${pecaId}">
+    <input type="hidden" name="csrf" value="${csrfToken}">
+    <fieldset>
+      <legend>Seus dados</legend>
+      <div class="linha">
+        <label>Nome completo
+          <input name="name" required value="${v.name ?? ''}">
+        </label>
+        <label>E-mail
+          <input name="email" type="email" required value="${v.email ?? ''}">
+        </label>
+        <label>CPF ou CNPJ
+          <input name="cpf_cnpj" inputmode="numeric" required value="${v.cpfCnpj ?? ''}">
+        </label>
+        <label>Telefone (com DDD)
+          <input name="phone" inputmode="tel" required value="${v.phone ?? ''}">
+        </label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Endereço de entrega</legend>
+      <div class="linha">
+        <label>Logradouro
+          <input name="street" required value="${v.street ?? ''}">
+        </label>
+        <label>Número
+          <input name="number" required value="${v.number ?? ''}">
+        </label>
+        <label>Complemento
+          <input name="complement" value="${v.complement ?? ''}">
+        </label>
+        <label>Bairro
+          <input name="neighborhood" required value="${v.neighborhood ?? ''}">
+        </label>
+        <label>CEP
+          <input name="postal_code" inputmode="numeric" required value="${v.postalCode ?? ''}">
+        </label>
+        <label>Cidade
+          <input name="city" required value="${v.city ?? ''}">
+        </label>
+        <label>Estado (UF)
+          <input name="state" maxlength="2" required value="${v.state ?? ''}">
+        </label>
+        <label>País (sigla)
+          <input name="country" maxlength="3" value="${v.country ?? 'BRA'}">
+        </label>
+      </div>
+      <p class="obs">O endereço de entrega é separado do endereço de cobrança do cartão — a Fatura do Asaas permite informar os dois.</p>
+    </fieldset>
+    <button type="submit">Ir para a Fatura segura</button>
+  </form>
+  <a class="volta" href="/">← Voltar à coleção</a>
+</main>
+</body>
+</html>`;
+}
+
+const HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-robots-tag': 'noindex, nofollow',
+  'referrer-policy': 'no-referrer',
+};
+
+function erro(mensagem: string, status: number): Response {
+  return new Response(pagina('', '', 0, '', mensagem), { status, headers: HEADERS });
+}
+
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const url = new URL(request.url);
+  const pieceId = (url.searchParams.get('peca') ?? '').trim();
+
+  if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+
+  const piece = await getPiece(env.DB, pieceId);
+  if (!piece) return erro('Peça não encontrada no acervo.', 404);
+  if (piece.status !== 'available') {
+    return erro('Esta peça já não está disponível. Escolha outra na coleção.', 409);
+  }
+
+  const token = novoToken();
+  return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token), {
+    status: 200,
+    headers: {
+      ...HEADERS,
+      'set-cookie': `${CSRF_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`,
+    },
+  });
+};
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const form = await request.formData();
+  const pieceId = String(form.get('piece_id') ?? '').trim();
+  const tokenEnviado = String(form.get('csrf') ?? '');
+  const tokenCookie = (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${CSRF_COOKIE}=`))
+    ?.slice(CSRF_COOKIE.length + 1) ?? '';
+
+  if (!tokenEnviado || !tokenCookie || !compara(tokenEnviado, tokenCookie)) {
+    return erro('Sessão do formulário expirada. Volte ao site e tente de novo.', 403);
+  }
+
+  if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+
+  const piece = await getPiece(env.DB, pieceId);
+  if (!piece) return erro('Peça não encontrada no acervo.', 404);
+  if (piece.status !== 'available') {
+    return erro('Esta peça acabou de ser reservada por outro comprador.', 409);
+  }
+
+  const campos = leCampos(form);
+  const problema = valida(campos);
+  if (problema) {
+    const token = novoToken();
+    return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token, problema, campos), {
+      status: 400,
+      headers: {
+        ...HEADERS,
+        'set-cookie': `${CSRF_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`,
+      },
+    });
+  }
+
+  if (!env.ASAAS_ACCESS_TOKEN) {
+    return erro('O pagamento em reais ainda não está disponível. Fale com o ateliê.', 503);
+  }
+
+  const orderId = `ASHAR-${piece.id}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const holdDays = Number(env.ASAAS_HOLD_DAYS ?? '3');
+  const expiresAt = Date.now() + (Math.max(1, holdDays) * 24 * 60 * 60 * 1000);
+
+  const reservado = await reservePiece(env.DB, piece.id, orderId, expiresAt, Date.now());
+  if (!reservado) {
+    return erro('Esta peça acabou de ser reservada por outro comprador.', 409);
+  }
+
+  await insertOrder(env.DB, {
+    id: orderId,
+    pieceId: piece.id,
+    currency: 'brl',
+    amount: piece.price_brl,
+    gateway: 'asaas',
+    expiresAt,
+    now: Date.now(),
+  });
+
+  const cliente = await createCustomer(env, {
+    name: campos.name,
+    email: campos.email,
+    cpfCnpj: campos.cpfCnpj,
+    mobilePhone: campos.phone,
+    address: {
+      street: campos.street,
+      number: campos.number,
+      complement: campos.complement,
+      neighborhood: campos.neighborhood,
+      postalCode: campos.postalCode,
+      city: campos.city,
+      state: campos.state,
+      country: campos.country,
+    },
+  });
+
+  if (!cliente.ok || !cliente.id) {
+    await releaseReservation(env.DB, piece.id, orderId, Date.now());
+    return erro('Não conseguimos registrar seus dados no sistema de pagamentos. Tente novamente.', 502);
+  }
+
+  const origin = new URL(request.url).origin;
+  const cobranca = await createInvoice(env, {
+    customerId: cliente.id,
+    value: piece.price_brl / 100,
+    dueDate: dataVencimento(1),
+    externalReference: orderId,
+    description: `Flauta Ashar Opus #${piece.id}`,
+    installmentCount: 12,
+    successUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}`,
+    cancelUrl: `${origin}/pedido?order=${encodeURIComponent(orderId)}&cancelado=1`,
+  });
+
+  if (!cobranca.ok || !cobranca.payment?.invoiceUrl) {
+    await releaseReservation(env.DB, piece.id, orderId, Date.now());
+    return erro('Não conseguimos gerar a Fatura. Tente novamente em instantes.', 502);
+  }
+
+  await env.DB.prepare('UPDATE orders SET gateway_ref = ?2 WHERE id = ?1').bind(orderId, cobranca.payment.id).run();
+  await env.DB.prepare(
+    'UPDATE orders SET customer_email = ?2, customer_name = ?3, customer_phone = ?4, shipping_address = ?5 WHERE id = ?1',
+  )
+    .bind(
+      orderId,
+      campos.email,
+      campos.name,
+      campos.phone,
+      JSON.stringify({
+        name: campos.name,
+        line1: `${campos.street}, ${campos.number}`,
+        line2: campos.complement,
+        neighborhood: campos.neighborhood,
+        postal_code: campos.postalCode,
+        city: campos.city,
+        state: campos.state,
+        country: campos.country,
+      }),
+    )
+    .run();
+
+  return new Response(null, {
+    status: 303,
+    headers: { ...HEADERS, location: cobranca.payment.invoiceUrl },
+  });
+};

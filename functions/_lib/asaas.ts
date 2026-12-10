@@ -1,0 +1,253 @@
+/**
+ * Cliente do Asaas (API v3) — Onda 3' (2026-12-09).
+ *
+ * Mesmo contrato do plugin `canto-assinaturas` (que ja conversa com o Asaas em
+ * producao): header `access_token`, base `https://api-sandbox.asaas.com/v3` no
+ * sandbox e `https://api.asaas.com/v3` em producao.
+ *
+ * Decisao de negocio: o checkout em BRL usa a **Fatura hospedada**
+ * (`billingType: UNDEFINED`), onde o comprador escolhe entre Pix, boleto e
+ * cartao parcelado. Nenhum dado de cartao passa pela nossa infraestrutura.
+ */
+
+export interface AsaasEnv {
+  /** Chave da API (secret do Pages). */
+  ASAAS_ACCESS_TOKEN?: string;
+  /** Token do endpoint de webhook (secret do Pages). */
+  ASAAS_WEBHOOK_TOKEN?: string;
+  /** 'sandbox' (padrao) ou 'production'. */
+  ASAAS_ENVIRONMENT?: string;
+}
+
+const SANDBOX_URL = 'https://api-sandbox.asaas.com/v3';
+const PRODUCTION_URL = 'https://api.asaas.com/v3';
+
+export function asaasBaseUrl(env: AsaasEnv): string {
+  return (env.ASAAS_ENVIRONMENT ?? 'sandbox').toLowerCase() === 'production'
+    ? PRODUCTION_URL
+    : SANDBOX_URL;
+}
+
+interface AsaasResult {
+  ok: boolean;
+  status: number;
+  data: Record<string, unknown>;
+  error: string;
+}
+
+async function request(
+  env: AsaasEnv,
+  method: 'GET' | 'POST' | 'DELETE',
+  endpoint: string,
+  payload?: Record<string, unknown>,
+): Promise<AsaasResult> {
+  const token = env.ASAAS_ACCESS_TOKEN;
+  if (!token) {
+    return { ok: false, status: 0, data: {}, error: 'Asaas nao configurado' };
+  }
+
+  try {
+    const res = await fetch(`${asaasBaseUrl(env)}${endpoint}`, {
+      method,
+      headers: {
+        access_token: token,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      const message =
+        typeof data.message === 'string' ? data.message : `HTTP ${res.status}`;
+      return { ok: false, status: res.status, data, error: message };
+    }
+    return { ok: true, status: res.status, data, error: '' };
+  } catch (error) {
+    return { ok: false, status: 0, data: {}, error: String(error).slice(0, 200) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cliente                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface AsaasCustomerInput {
+  name: string;
+  email: string;
+  cpfCnpj: string;
+  mobilePhone: string;
+  address?: {
+    street?: string;
+    number?: string;
+    complement?: string;
+    neighborhood?: string;
+    postalCode?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+  };
+}
+
+export interface AsaasCustomer {
+  id: string;
+}
+
+export async function createCustomer(
+  env: AsaasEnv,
+  data: AsaasCustomerInput,
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const payload: Record<string, unknown> = {
+    name: data.name,
+    email: data.email,
+    cpfCnpj: data.cpfCnpj,
+    mobilePhone: data.mobilePhone,
+  };
+  if (data.address) payload.address = data.address;
+
+  const res = await request(env, 'POST', '/customers', payload);
+  if (!res.ok) return { ok: false, error: res.error };
+  const id = typeof res.data.id === 'string' ? res.data.id : undefined;
+  if (!id) return { ok: false, error: 'Asaas nao devolveu o id do cliente' };
+  return { ok: true, id };
+}
+
+/* ------------------------------------------------------------------ */
+/* Cobranca (Fatura hospedada)                                         */
+/* ------------------------------------------------------------------ */
+
+export interface AsaasPaymentInput {
+  customerId: string;
+  /** Valor total em reais (o que o comprador paga). */
+  value: number;
+  dueDate: string;
+  externalReference: string;
+  description: string;
+  /** Numero maximo de parcelas oferecidas na Fatura (1..12). */
+  installmentCount: number;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+export interface AsaasPayment {
+  id: string;
+  invoiceUrl: string | null;
+  bankSlipUrl: string | null;
+}
+
+export async function createInvoice(
+  env: AsaasEnv,
+  input: AsaasPaymentInput,
+): Promise<{ ok: boolean; payment?: AsaasPayment; error?: string }> {
+  const payload: Record<string, unknown> = {
+    customer: input.customerId,
+    // UNDEFINED = Fatura hospedada: o comprador escolhe Pix, boleto ou cartao.
+    billingType: 'UNDEFINED',
+    value: input.value,
+    totalValue: input.value,
+    dueDate: input.dueDate,
+    externalReference: input.externalReference,
+    description: input.description,
+    callback: {
+      successUrl: input.successUrl,
+      cancelUrl: input.cancelUrl,
+      autoRedirect: true,
+    },
+  };
+  if (input.installmentCount > 1) {
+    payload.installmentCount = input.installmentCount;
+  }
+
+  const res = await request(env, 'POST', '/payments', payload);
+  if (!res.ok) return { ok: false, error: res.error };
+
+  const id = typeof res.data.id === 'string' ? res.data.id : undefined;
+  if (!id) return { ok: false, error: 'Asaas nao devolveu o id da cobranca' };
+
+  return {
+    ok: true,
+    payment: {
+      id,
+      invoiceUrl: typeof res.data.invoiceUrl === 'string' ? res.data.invoiceUrl : null,
+      bankSlipUrl: typeof res.data.bankSlipUrl === 'string' ? res.data.bankSlipUrl : null,
+    },
+  };
+}
+
+/** Cancela (exclui) a cobranca — usado para devolver a peca quando o prazo vence. */
+export async function cancelPayment(env: AsaasEnv, paymentId: string): Promise<boolean> {
+  const res = await request(env, 'DELETE', `/payments/${encodeURIComponent(paymentId)}`);
+  return res.ok;
+}
+
+export async function getPaymentStatus(
+  env: AsaasEnv,
+  paymentId: string,
+): Promise<{ status: string; paid: boolean } | null> {
+  const res = await request(env, 'GET', `/payments/${encodeURIComponent(paymentId)}`);
+  if (!res.ok) return null;
+  const status = typeof res.data.status === 'string' ? res.data.status.toUpperCase() : '';
+  return { status, paid: status === 'CONFIRMED' || status === 'RECEIVED' };
+}
+
+/** Estorno total da cobranca. */
+export async function refundPayment(env: AsaasEnv, paymentId: string): Promise<boolean> {
+  const res = await request(env, 'POST', `/payments/${encodeURIComponent(paymentId)}/refund`);
+  return res.ok;
+}
+
+/* ------------------------------------------------------------------ */
+/* Validacao de documento                                              */
+/* ------------------------------------------------------------------ */
+
+function somenteDigitos(valor: string): string {
+  return valor.replace(/\D+/g, '');
+}
+
+/** CPF: 11 digitos com dois digitos verificadores. */
+export function isValidCpf(valor: string): boolean {
+  const digits = somenteDigitos(valor);
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  for (let t = 9; t < 11; t += 1) {
+    let sum = 0;
+    for (let c = 0; c < t; c += 1) {
+      sum += Number(digits[c]) * (t + 1 - c);
+    }
+    const resto = ((10 * sum) % 11) % 10;
+    if (Number(digits[t]) !== resto) return false;
+  }
+  return true;
+}
+
+/** CNPJ: 14 digitos com dois digitos verificadores. */
+export function isValidCnpj(valor: string): boolean {
+  const digits = somenteDigitos(valor);
+  if (digits.length !== 14) return false;
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+
+  const calc = (length: number): number => {
+    const pesos =
+      length === 12
+        ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+        : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    let sum = 0;
+    for (let i = 0; i < length; i += 1) {
+      sum += Number(digits[i]) * pesos[i];
+    }
+    const resto = sum % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+
+  return Number(digits[12]) === calc(12) && Number(digits[13]) === calc(13);
+}
+
+/** Aceita CPF ou CNPJ valido. */
+export function isValidCpfCnpj(valor: string): boolean {
+  const digits = somenteDigitos(valor);
+  if (digits.length === 11) return isValidCpf(digits);
+  if (digits.length === 14) return isValidCnpj(digits);
+  return false;
+}

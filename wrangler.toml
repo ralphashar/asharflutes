@@ -19,6 +19,12 @@ FX_SOURCE_URL = "https://api.exchangerate-api.com/v4/latest/USD"
 DEFAULT_FX_SPREAD = "0.05"
 # 'off' desliga o checkout da Stripe (rollback). Qualquer outro valor liga.
 CHECKOUT_STRIPE = "on"
+# 'off' desliga o checkout em BRL (Asaas). Qualquer outro valor liga.
+CHECKOUT_ASAAS = "on"
+# Ambiente do Asaas: 'sandbox' (padrao) ou 'production'.
+ASAAS_ENVIRONMENT = "sandbox"
+# Dias que a peca fica reservada aguardando o pagamento da Fatura.
+ASAAS_HOLD_DAYS = "3"
 
 [[d1_databases]]
 binding = "DB"

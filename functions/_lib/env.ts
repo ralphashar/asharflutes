@@ -24,6 +24,16 @@ export interface Env {
   /** 'off' desliga o checkout (rollback). Qualquer outro valor liga. */
   CHECKOUT_STRIPE?: string;
 
+  /** Asaas — Onda 3'. Segredos do Pages, nunca no repositorio. */
+  ASAAS_ACCESS_TOKEN?: string;
+  ASAAS_WEBHOOK_TOKEN?: string;
+  /** 'sandbox' (padrao) ou 'production'. */
+  ASAAS_ENVIRONMENT?: string;
+  /** Dias que a peca fica reservada aguardando o pagamento da Fatura. */
+  ASAAS_HOLD_DAYS?: string;
+  /** 'off' desliga o checkout em BRL (rollback). */
+  CHECKOUT_ASAAS?: string;
+
   /** Banco de pecas, pedidos, configuracoes e cambio do dia. */
   DB: D1Database;
   /** Bucket de videos. */

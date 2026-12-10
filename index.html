@@ -694,6 +694,7 @@
         });
         const data = await res.json().catch(function () { return {}; });
         if (res.ok && data.url) {
+          // 'redirect' vai para a Stripe; 'form' vem do nosso formulario BRL.
           window.location.href = data.url;
           return;
         }
