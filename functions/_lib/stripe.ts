@@ -17,6 +17,12 @@ import { hmacSha256Hex, timingSafeEqual } from './gate';
 
 const API = 'https://api.stripe.com/v1';
 
+/**
+ * Versao da API usada nos endpoints v2 (event destinations). A API v2 exige
+ * a versao no header.
+ */
+const STRIPE_API_V2_VERSION = '2026-11-18.endive';
+
 export interface StripeAddress {
   name?: string | null;
   line1?: string | null;
@@ -224,6 +230,106 @@ export async function refundPayment(secretKey: string, paymentIntent: string, or
   });
 
   return res.ok;
+}
+
+/**
+ * Lista os endpoints de webhook da conta (diagnostico).
+ *
+ * Serve para conferir se `checkout.session.completed` esta inscrito: sem esse
+ * evento, a venda nunca fecha — o webhook so avisaria expiracao.
+ */
+export async function listWebhookEndpoints(
+  secretKey: string,
+): Promise<{ ok: boolean; endpoints?: { id: string; url: string; events: string[]; status: string }[]; error?: string }> {
+  const res = await fetch(`${API}/webhook_endpoints?limit=100`, {
+    headers: { authorization: `Bearer ${secretKey}` },
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message = typeof data.error === 'object' && data.error !== null
+      ? String((data.error as Record<string, unknown>).message ?? `HTTP ${res.status}`)
+      : `HTTP ${res.status}`;
+    return { ok: false, error: message };
+  }
+  const lista = Array.isArray(data.data) ? (data.data as Record<string, unknown>[]) : [];
+  return {
+    ok: true,
+    endpoints: lista.map((e) => ({
+      id: String(e.id ?? ''),
+      url: String(e.url ?? ''),
+      events: Array.isArray(e.enabled_events) ? (e.enabled_events as string[]) : [],
+      status: String(e.status ?? ''),
+    })),
+  };
+}
+
+/**
+ * Lista os destinos de evento da API v2 (o modelo novo do painel da Stripe).
+ *
+ * Endpoints criados no painel atual aparecem em `/v2/event_destinations`; a
+ * lista antiga (`/v1/webhook_endpoints`) so traz os endpoints legados.
+ */
+export async function listEventDestinations(
+  secretKey: string,
+): Promise<{
+  ok: boolean;
+  destinations?: { id: string; name: string; url: string; events: string[]; status: string }[];
+  error?: string;
+}> {
+  const res = await fetch('https://api.stripe.com/v2/core/event_destinations?limit=100', {
+    headers: {
+      authorization: `Bearer ${secretKey}`,
+      'stripe-version': STRIPE_API_V2_VERSION,
+    },
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message =
+      typeof data.error === 'object' && data.error !== null
+        ? String((data.error as Record<string, unknown>).message ?? `HTTP ${res.status}`)
+        : `HTTP ${res.status}`;
+    return { ok: false, error: message };
+  }
+  const lista = Array.isArray(data.data) ? (data.data as Record<string, unknown>[]) : [];
+  return {
+    ok: true,
+    destinations: lista.map((d) => ({
+      id: String(d.id ?? ''),
+      name: String(d.name ?? ''),
+      url: String(d.url ?? ''),
+      events: Array.isArray(d.enabled_events) ? (d.enabled_events as string[]) : [],
+      status: String(d.status ?? ''),
+    })),
+  };
+}
+
+/**
+ * Altera os eventos inscritos de um destino (sem trocar o segredo de
+ * assinatura: o segredo e por destino, nao por inscricao).
+ */
+export async function updateEventDestination(
+  secretKey: string,
+  destinationId: string,
+  enabledEvents: string[],
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch(`https://api.stripe.com/v2/core/event_destinations/${encodeURIComponent(destinationId)}`, {
+    method: 'PATCH',
+    headers: {
+      authorization: `Bearer ${secretKey}`,
+      'stripe-version': STRIPE_API_V2_VERSION,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ enabled_events: enabledEvents }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const message =
+      typeof data.error === 'object' && data.error !== null
+        ? String((data.error as Record<string, unknown>).message ?? `HTTP ${res.status}`)
+        : `HTTP ${res.status}`;
+    return { ok: false, error: message };
+  }
+  return { ok: true };
 }
 
 /**

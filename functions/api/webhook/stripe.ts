@@ -133,7 +133,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   );
   if (!isNew) return json({ received: true, duplicate: true });
 
-  switch (event.type) {
+  // A Stripe entrega eventos "thin" com prefixo `v1.` (ex.:
+  // `v1.checkout.session.completed`) e eventos "snapshot" com o nome legado
+  // (`checkout.session.completed`). Normalizamos para aceitar os dois.
+  const tipo = String(event.type ?? '')
+    .toLowerCase()
+    .replace(/^v\d+\./, '');
+
+  switch (tipo) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       await handleCompleted(env, event);
