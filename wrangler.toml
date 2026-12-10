@@ -39,7 +39,9 @@ ASAAS_CHECKOUT_MINUTES = "1440"
 #   2. verificar o destinatario como "destination address" da conta;
 #   3. instalar o secret EMAIL_SENDING_TOKEN (permissao "Email Sending: Edit");
 #   4. REPUBLICAR (o Pages congela as variaveis no deploy).
-EMAIL_SENDING_ENABLED = "off"
+# Ligado em 2026-12-10: dominio onboardado, DNS ready, token instalado no
+# preview e destino contato@flautanativa.com verificado na conta.
+EMAIL_SENDING_ENABLED = "on"
 # Remetente: precisa pertencer a um dominio onboarded em Email Sending.
 EMAIL_FROM = "pedidos@asharflutes.com"
 # Destinatario do aviso de venda.
