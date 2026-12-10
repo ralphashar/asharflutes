@@ -6,7 +6,7 @@
 # O site não deve carregar `package.json`, `wrangler.toml` nem `.dev.vars` para a
 # internet. Este script monta uma copia limpa com o que o site realmente precisa:
 #
-#   index.html, as 3 imagens, functions/ e arquivos de guarda nos caminhos antigos.
+#   index.html, as 3 imagens, _redirects, functions/ e arquivos de guarda nos caminhos antigos.
 #
 # Uso:  pwsh -File scripts\build-staging.ps1
 # Depois: wrangler pages deploy .publish/staging --cwd <raiz do repo> --project-name asharflutes --branch <branch>
@@ -21,7 +21,7 @@ if (-not (Test-Path $destino)) {
 }
 
 # 1. assets do site
-foreach ($arquivo in @('index.html', 'hero-bg.jpg', 'bamboo-forest.jpg', 'colibri-gold.png')) {
+foreach ($arquivo in @('index.html', 'hero-bg.jpg', 'bamboo-forest.jpg', 'colibri-gold.png', '_redirects')) {
   Copy-Item (Join-Path $raiz $arquivo) $destino -Force
 }
 

@@ -1,0 +1,15 @@
+# Raízes por idioma da vitrine (Onda 2.9).
+#
+# A vitrine é uma página única e a troca de idioma acontece no cliente. Estas
+# reescritas (status 200) fazem cada idioma ter uma URL própria — o navegador
+# continua mostrando /pt, /fr… e o script lê o caminho para aplicar o idioma.
+#
+# O canonical e o hreflang dessas páginas são atualizados pelo mesmo script
+# (aplicarSeo), e as páginas de peça (/peca/<id>[/<idioma>]) são renderizadas
+# no servidor, com canonical e hreflang próprios.
+
+/en  /  200
+/pt  /  200
+/fr  /  200
+/es  /  200
+/it  /  200

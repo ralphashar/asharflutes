@@ -4,6 +4,46 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ASHAR FLUTES — Master Bamboo Flutes | One-of-a-Kind Signature Pieces</title>
+
+  <!-- SEO / compartilhamento (Onda 2.9): a descricao, o canonical e o hreflang
+       sao atualizados pelo script conforme o idioma escolhido pelo visitante. -->
+  <meta name="description" id="meta-descricao" content="Handcrafted bamboo flutes, one of a kind, signed by Ashar. Each piece is a unique voice — watch its acoustic demonstration before acquiring.">
+  <link rel="canonical" id="link-canonico" href="https://asharflutes.com/en">
+  <link rel="alternate" hreflang="en" href="https://asharflutes.com/en">
+  <link rel="alternate" hreflang="pt" href="https://asharflutes.com/pt">
+  <link rel="alternate" hreflang="fr" href="https://asharflutes.com/fr">
+  <link rel="alternate" hreflang="es" href="https://asharflutes.com/es">
+  <link rel="alternate" hreflang="it" href="https://asharflutes.com/it">
+  <link rel="alternate" hreflang="x-default" href="https://asharflutes.com/en">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ashar Flutes">
+  <meta property="og:title" content="ASHAR FLUTES — Master Bamboo Flutes | One-of-a-Kind Signature Pieces">
+  <meta property="og:description" id="og-descricao" content="Handcrafted bamboo flutes, one of a kind, signed by Ashar. Each piece is a unique voice — watch its acoustic demonstration before acquiring.">
+  <meta property="og:url" id="og-url" content="https://asharflutes.com/en">
+  <meta property="og:image" content="https://asharflutes.com/hero-bg.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ASHAR FLUTES — Master Bamboo Flutes | One-of-a-Kind Signature Pieces">
+  <meta name="twitter:description" id="tw-descricao" content="Handcrafted bamboo flutes, one of a kind, signed by Ashar. Each piece is a unique voice — watch its acoustic demonstration before acquiring.">
+  <meta name="twitter:image" content="https://asharflutes.com/hero-bg.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Ashar Flutes",
+    "alternateName": "Ateliê Ashar",
+    "url": "https://asharflutes.com/",
+    "logo": "https://asharflutes.com/colibri-gold.png",
+    "image": "https://asharflutes.com/hero-bg.jpg",
+    "description": "Ateliê de flautas de bambu artesanais, peças únicas assinadas.",
+    "address": { "@type": "PostalAddress", "addressCountry": "BR" },
+    "contactPoint": {
+      "@type": "ContactPoint",
+      "email": "contato@flautaativa.com",
+      "contactType": "customer service",
+      "availableLanguage": ["Portuguese", "English", "French", "Spanish", "Italian"]
+    }
+  }
+  </script>
   
   <!-- Fontes Tipográficas de Galeria / Fine Craft -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -777,6 +817,58 @@
 
     // 5. DICIONÁRIO COMPLETO DE IDIOMAS (COM CONTATO E REDES SOCIAIS)
 
+    // Descrição para buscadores e compartilhamento (uma por idioma).
+    const SEO_DESC = {
+      en: 'Handcrafted bamboo flutes, one of a kind, signed by Ashar. Each piece is a unique voice — watch its acoustic demonstration before acquiring.',
+      pt: 'Flautas de bambu artesanais, peça única, assinadas por Ashar. Cada peça tem uma voz própria — assista à demonstração acústica antes de adquirir.',
+      fr: 'Flûtes en bambou façonnées à la main, pièces uniques signées par Ashar. Chaque pièce a sa propre voix — regardez sa démonstration acoustique avant de l’acquérir.',
+      es: 'Flautas de bambú hechas a mano, piezas únicas firmadas por Ashar. Cada pieza tiene su propia voz — mira su demostración acústica antes de adquirirla.',
+      it: 'Flauti in bambù artigianali, pezzi unici firmati da Ashar. Ogni pezzo ha una voce propria — guarda la dimostrazione acustica prima di acquistarlo.'
+    };
+
+    const IDIOMAS_SITE = ['en', 'pt', 'fr', 'es', 'it'];
+
+    /** O idioma vem do caminho: /pt, /fr… (a raiz é a vitrine em inglês). */
+    function idiomaDoCaminho() {
+      const partes = window.location.pathname.split('/').filter(Boolean);
+      if (partes.length && IDIOMAS_SITE.indexOf(partes[0]) >= 0) return partes[0];
+      return 'en';
+    }
+
+    /** Canonical, hreflang e descrições seguem o idioma escolhido. */
+    function aplicarSeo() {
+      const lang = currentLang;
+      const desc = SEO_DESC[lang] || SEO_DESC.en;
+      const origem = window.location.origin;
+      const canonico = origem + '/' + lang;
+
+      const ids = { 'meta-descricao': desc, 'og-descricao': desc, 'tw-descricao': desc };
+      Object.keys(ids).forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute('content', ids[id]);
+      });
+      const ogUrl = document.getElementById('og-url');
+      if (ogUrl) ogUrl.setAttribute('content', canonico);
+      const link = document.getElementById('link-canonico');
+      if (link) link.setAttribute('href', canonico);
+      IDIOMAS_SITE.forEach(function (code) {
+        const alvo = document.querySelector('link[hreflang="' + code + '"]');
+        if (alvo) alvo.setAttribute('href', origem + '/' + code);
+      });
+    }
+
+    /** Mantém a URL em sincronia com o idioma (para compartilhar e recarregar). */
+    function atualizarUrlDoIdioma(lang) {
+      if (!window.history || !window.history.replaceState) return;
+      const partes = window.location.pathname.split('/').filter(Boolean);
+      const primeiro = partes[0];
+      let novoCaminho = '/' + lang;
+      if (IDIOMAS_SITE.indexOf(primeiro) >= 0) {
+        novoCaminho = '/' + lang + (partes.length > 1 ? '/' + partes.slice(1).join('/') : '');
+      }
+      window.history.replaceState({}, '', novoCaminho + window.location.search + window.location.hash);
+    }
+
     const translations = {
       en: {
         nav_collection: "The Vault",
@@ -804,6 +896,7 @@
         btn_acquire: "Acquire Piece",
         btn_copy_link: "Copy purchase link",
         link_copied: "Purchase link copied.",
+        btn_page_link: "Open this piece's page",
         brl_only_pt: "Payments in Brazilian reais are only available for purchases in Brazil.",
         btn_sold: "Sold Out",
         modal_ask_maker: "Questions about this piece? Ask the maker",
@@ -864,6 +957,7 @@
         btn_acquire: "Acquérir la Pièce",
         btn_copy_link: "Copier le lien d'achat",
         link_copied: "Lien d'achat copié.",
+        btn_page_link: "Voir la page de la pièce",
         brl_only_pt: "Le paiement en reais n'est disponible que pour un achat au Brésil.",
         btn_sold: "Épuisé",
         modal_ask_maker: "Des questions sur cette pièce ? Contactez le luthier",
@@ -924,6 +1018,7 @@
         btn_acquire: "Adquirir Pieza",
         btn_copy_link: "Copiar enlace de compra",
         link_copied: "Enlace de compra copiado.",
+        btn_page_link: "Ver la página de la pieza",
         brl_only_pt: "El pago en reales solo está disponible para compras en Brasil.",
         btn_sold: "Agotado",
         modal_ask_maker: "¿Preguntas sobre esta pieza? Consulte al artesano",
@@ -984,6 +1079,7 @@
         btn_acquire: "Acquista il Pezzo",
         btn_copy_link: "Copia link di acquisto",
         link_copied: "Link di acquisto copiato.",
+        btn_page_link: "Vedi la pagina del pezzo",
         brl_only_pt: "Il pagamento in reais è disponibile solo per gli acquisti in Brasile.",
         btn_sold: "Esaurito",
         modal_ask_maker: "Domande su questo pezzo? Chiedi al costruttore",
@@ -1044,6 +1140,7 @@
         btn_acquire: "Adquirir Esta Peça",
         btn_copy_link: "Copiar link de compra",
         link_copied: "Link de compra copiado.",
+        btn_page_link: "Ver a página da peça",
         brl_only_pt: "A compra em reais é só para o Brasil.",
         btn_sold: "Peça Vendida",
         modal_ask_maker: "Dúvidas sobre esta peça? Fale com o artesão",
@@ -1274,6 +1371,8 @@
         });
       }
       atualizarMoedaBrasil();
+      atualizarUrlDoIdioma(lang);
+      aplicarSeo();
       ['en', 'fr', 'es', 'it', 'pt'].forEach(l => {
         const btnDesktop = document.getElementById(`btn-${l}`);
         const btnMobile = document.getElementById(`mbtn-${l}`);
@@ -1406,12 +1505,14 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
           </button>
           <button type="button" onclick="copyBuyLink('${item.id}')" class="w-full py-2 text-[10px] text-brand-muted hover:text-brand-gold transition tracking-wider uppercase">${t.btn_copy_link}</button>
+          <a href="/${currentLang}/peca/${item.id}" class="w-full py-2 text-[10px] text-brand-muted hover:text-brand-gold transition tracking-wider uppercase block text-center">${t.btn_page_link}</a>
         `;
       } else {
         actionBox.innerHTML = `
           <div class="w-full py-3.5 rounded-xl bg-brand-border/80 ${isReserved ? 'text-amber-300/90 border-amber-500/30' : 'text-brand-muted border-white/5'} font-semibold text-xs tracking-wider uppercase border text-center cursor-not-allowed">
             ${isReserved ? t.btn_reserved : t.btn_sold}
           </div>
+          <a href="/${currentLang}/peca/${item.id}" class="w-full py-2 text-[10px] text-brand-muted hover:text-brand-gold transition tracking-wider uppercase block text-center">${t.btn_page_link}</a>
         `;
       }
 
@@ -1441,7 +1542,7 @@
     });
 
     // Inicialização
-    setLanguage('en');
+    setLanguage(idiomaDoCaminho());
     loadCatalog();
   </script>
 
