@@ -42,6 +42,9 @@ function view(row: OrderListRow) {
     retorno: row.retorno,
     notified_at: row.notified_at ?? null,
     notified_error: row.notified_error ?? null,
+    lang: row.lang ?? null,
+    buyer_notified_at: row.buyer_notified_at ?? null,
+    buyer_notified_error: row.buyer_notified_error ?? null,
   };
 }
 

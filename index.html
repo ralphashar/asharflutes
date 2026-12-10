@@ -690,7 +690,7 @@
         const res = await fetch('/api/checkout', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ piece_id: pieceId, currency: currentCurrency.toLowerCase() })
+          body: JSON.stringify({ piece_id: pieceId, currency: currentCurrency.toLowerCase(), lang: currentLang })
         });
         const data = await res.json().catch(function () { return {}; });
         if (res.ok && data.url) {
@@ -712,9 +712,10 @@
     function copyBuyLink(pieceId) {
       const t = translations[currentLang] || translations.en;
       const cur = currentCurrency.toLowerCase();
+      const lang = currentLang;
       const path = cur === 'brl'
-        ? `/checkout/brl?peca=${pieceId}`
-        : `/comprar?peca=${pieceId}&moeda=${cur}`;
+        ? `/checkout/brl?peca=${pieceId}&lang=${lang}`
+        : `/comprar?peca=${pieceId}&moeda=${cur}&lang=${lang}`;
       const url = window.location.origin + path;
 
       const aviso = () => showNotice(t.link_copied);

@@ -20,6 +20,7 @@
 import type { Env } from '../_lib/env';
 import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece } from '../_lib/db';
 import { createCheckoutSession, createCustomer, isValidCpfCnpj } from '../_lib/asaas';
+import { normalizeLang } from '../_lib/lang';
 
 const CSRF_COOKIE = 'ashar_csrf';
 
@@ -119,6 +120,7 @@ function pagina(
   tituloPeca: string,
   valorCentavos: number,
   csrfToken: string,
+  lang: string,
   erro?: string,
   valores?: Partial<FormFields>,
 ): string {
@@ -145,6 +147,7 @@ function pagina(
   <form method="post" action="/checkout/brl">
     <input type="hidden" name="piece_id" value="${pecaId}">
     <input type="hidden" name="csrf" value="${csrfToken}">
+    <input type="hidden" name="lang" value="${lang}">
     <fieldset>
       <legend>Seus dados</legend>
       <div class="linha">
@@ -208,12 +211,13 @@ const HEADERS = {
 };
 
 function erro(mensagem: string, status: number): Response {
-  return new Response(pagina('', '', 0, '', mensagem), { status, headers: HEADERS });
+  return new Response(pagina('', '', 0, '', 'en', mensagem), { status, headers: HEADERS });
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
   const pieceId = (url.searchParams.get('peca') ?? '').trim();
+  const lang = normalizeLang(url.searchParams.get('lang'));
 
   if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
 
@@ -224,7 +228,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const token = novoToken();
-  return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token), {
+  return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token, lang), {
     status: 200,
     headers: {
       ...HEADERS,
@@ -236,6 +240,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const form = await request.formData();
   const pieceId = String(form.get('piece_id') ?? '').trim();
+  const lang = normalizeLang(form.get('lang'));
   const tokenEnviado = String(form.get('csrf') ?? '');
   const tokenCookie = (request.headers.get('cookie') ?? '')
     .split(';')
@@ -259,7 +264,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const problema = valida(campos);
   if (problema) {
     const token = novoToken();
-    return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token, problema, campos), {
+    return new Response(pagina(piece.id, piece.title_pt, piece.price_brl, token, lang, problema, campos), {
       status: 400,
       headers: {
         ...HEADERS,
@@ -304,6 +309,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     gateway: 'asaas',
     expiresAt,
     now: Date.now(),
+    lang,
   });
 
   const cliente = await createCustomer(env, {

@@ -17,6 +17,7 @@
 import type { Env } from '../_lib/env';
 import { json, readJson } from '../_lib/env';
 import { iniciarCheckoutStripe } from '../_lib/checkout-flow';
+import { normalizeLang } from '../_lib/lang';
 
 const PIECE_ID_RE = /^\d{3}$/;
 
@@ -25,11 +26,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return json({ error: 'checkout desativado', code: 'checkout_off' }, 501);
   }
 
-  const body = await readJson<{ piece_id?: unknown; currency?: unknown }>(request);
+  const body = await readJson<{ piece_id?: unknown; currency?: unknown; lang?: unknown }>(request);
   if (!body) return json({ error: 'corpo invalido' }, 400);
 
   const pieceId = typeof body.piece_id === 'string' ? body.piece_id.trim() : '';
   const currency = typeof body.currency === 'string' ? body.currency.trim().toLowerCase() : '';
+  const lang = normalizeLang(body.lang);
 
   if (!PIECE_ID_RE.test(pieceId)) return json({ error: 'peca invalida' }, 400);
   if (currency === 'brl') {
@@ -40,8 +42,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     return json({
       mode: 'form',
-      url: `/checkout/brl?peca=${encodeURIComponent(pieceId)}`,
+      url: `/checkout/brl?peca=${encodeURIComponent(pieceId)}&lang=${encodeURIComponent(lang)}`,
       piece_id: pieceId,
+      lang,
     });
   }
   if (currency !== 'usd' && currency !== 'eur') return json({ error: 'moeda invalida' }, 400);
@@ -56,6 +59,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     pieceId,
     currency,
     origin: new URL(request.url).origin,
+    lang,
   });
 
   if (!resultado.ok) {

@@ -22,8 +22,9 @@
  */
 
 import type { Env } from './env';
-import { getOrder, getPiece, markOrderNotified } from './db';
+import { getOrder, getPiece, markOrderBuyerNotified, markOrderNotified } from './db';
 import { addressLines } from './address';
+import { CONFIRMACAO, normalizeLang, type Lang } from './lang';
 
 export interface ResultadoAviso {
   ok: boolean;
@@ -82,10 +83,7 @@ export async function notificarVendaPaga(env: Env, dados: AvisoVenda): Promise<R
     return { ok: false, error: 'envio desativado' };
   }
 
-  const token = env.EMAIL_SENDING_TOKEN;
-  const conta = env.CLOUDFLARE_ACCOUNT_ID;
   const para = env.EMAIL_TO;
-  const de = env.EMAIL_FROM;
   const ausentes = faltando(env);
   if (ausentes.length) {
     return { ok: false, error: `falta configurar: ${ausentes.join(', ')}` };
@@ -165,33 +163,7 @@ export async function notificarVendaPaga(env: Env, dados: AvisoVenda): Promise<R
     <p style="margin:0"><a href="${escaparHtml(dados.origem)}/admin" style="color:#a08048">Abrir o painel</a></p>
   </div></body></html>`;
 
-  try {
-    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${conta}/email/sending/send`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        to: para,
-        from: de,
-        reply_to: env.EMAIL_REPLY_TO ?? para,
-        subject: assunto,
-        html,
-        text: texto,
-      }),
-    });
-
-    if (!res.ok) {
-      const corpo = await res.text().catch(() => '');
-      return { ok: false, error: `HTTP ${res.status}: ${corpo.slice(0, 200)}` };
-    }
-
-    const retorno = (await res.json().catch(() => ({}))) as { result?: { message_id?: string } };
-    return { ok: true, messageId: retorno.result?.message_id };
-  } catch (erro) {
-    return { ok: false, error: String(erro).slice(0, 200) };
-  }
+  return enviarMensagem(env, { to: para as string, subject: assunto, text: texto, html });
 }
 
 /**
@@ -227,36 +199,46 @@ export async function avisarVenda(env: Env, dados: AvisoVenda): Promise<Resultad
 }
 
 /**
- * E-mail de teste, disparado pelo painel. Nao grava nada no pedido.
+ * Endpoint de envio. O padrao e a REST API do Cloudflare Email Sending; a
+ * variavel existe para teste local (mesmo motivo do `FX_SOURCE_URL`).
  */
-export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAviso> {
-  if (avisoDesligado(env)) {
-    return { ok: false, error: 'o aviso esta desligado (EMAIL_SENDING_ENABLED = "off")' };
-  }
+function apiSend(env: Env, conta: string): string {
+  const base = env.EMAIL_SENDING_API_URL;
+  if (base) return base.replace('{account_id}', conta);
+  return `https://api.cloudflare.com/client/v4/accounts/${conta}/email/sending/send`;
+}
 
+/**
+ * Envia uma mensagem pela REST API do Email Sending.
+ * Funcao de baixo nivel: quem chama monta o assunto e o corpo.
+ */
+async function enviarMensagem(
+  env: Env,
+  msg: { to: string; subject: string; text: string; html: string },
+): Promise<ResultadoAviso> {
   const token = env.EMAIL_SENDING_TOKEN;
   const conta = env.CLOUDFLARE_ACCOUNT_ID;
-  const para = env.EMAIL_TO;
   const de = env.EMAIL_FROM;
-  const ausentes = faltando(env);
-  if (ausentes.length) {
-    return { ok: false, error: `falta configurar: ${ausentes.join(', ')}` };
-  }
+  const ausentes: string[] = [];
+  if (!token) ausentes.push('EMAIL_SENDING_TOKEN (secret do Pages)');
+  if (!conta) ausentes.push('CLOUDFLARE_ACCOUNT_ID');
+  if (!de) ausentes.push('EMAIL_FROM');
+  if (ausentes.length) return { ok: false, error: `falta configurar: ${ausentes.join(', ')}` };
 
-  const agora = new Date().toISOString();
   try {
-    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${conta}/email/sending/send`, {
+    const res = await fetch(apiSend(env, conta as string), {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({
-        to: para,
+        to: msg.to,
         from: de,
-        reply_to: env.EMAIL_REPLY_TO ?? para,
-        subject: `Teste de aviso de venda — Ashar Flutes — ${agora}`,
-        text: `Teste do aviso de venda.\n\nSe voce esta lendo isto, o envio de e-mail esta funcionando.\nEnviado em ${agora}.\nPainel: ${origem}/admin`,
-        html:
-          '<p style="font:14px system-ui,sans-serif">Teste do aviso de venda.</p>' +
-          `<p style="font:14px system-ui,sans-serif">Se voce esta lendo isto, o envio de e-mail esta funcionando. Enviado em ${escaparHtml(agora)}.</p>`,
+        reply_to: env.EMAIL_REPLY_TO ?? env.EMAIL_TO ?? de,
+        subject: msg.subject,
+        html: msg.html,
+        text: msg.text,
       }),
     });
 
@@ -264,9 +246,152 @@ export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAv
       const corpo = await res.text().catch(() => '');
       return { ok: false, error: `HTTP ${res.status}: ${corpo.slice(0, 200)}` };
     }
+
     const retorno = (await res.json().catch(() => ({}))) as { result?: { message_id?: string } };
     return { ok: true, messageId: retorno.result?.message_id };
   } catch (erro) {
     return { ok: false, error: String(erro).slice(0, 200) };
   }
+}
+
+/**
+ * E-mail de confirmacao enviado ao **comprador**, no idioma que ele escolheu
+ * no site (caido em ingles quando nao vem nenhum).
+ *
+ * Sai so quando a venda fecha (`paid`): enquanto o pedido esta em conferencia
+ * (`paid_pending_review`), o comprador nao deve receber uma confirmacao de uma
+ * compra que ainda pode ser estornada.
+ */
+export async function notificarComprador(env: Env, orderId: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'envio desativado' };
+  }
+
+  const order = await getOrder(env.DB, orderId);
+  if (!order) return { ok: false, error: 'pedido nao encontrado' };
+  if (!order.customer_email) return { ok: false, error: 'comprador sem e-mail' };
+
+  const lang: Lang = normalizeLang(order.lang);
+  const texto = CONFIRMACAO[lang];
+  const piece = await getPiece(env.DB, order.piece_id);
+
+  // Titulo da peca no idioma do comprador, quando o painel traduziu.
+  const tituloTraduzido =
+    lang === 'pt'
+      ? piece?.title_pt
+      : (piece as Record<string, string | null> | null)?.[`title_${lang}`] ?? piece?.title_pt;
+  const peca = `#${order.piece_id}${tituloTraduzido ? ` — ${tituloTraduzido}` : ''}`;
+  const valor = formatarValor(order.amount, order.currency);
+  const entrega = addressLines(order.shipping_address);
+
+  const assunto = texto.subject(order.id, peca, valor);
+
+  const corpoTexto = [
+    texto.title,
+    '',
+    texto.lead,
+    '',
+    `${texto.order}: ${order.id}`,
+    `${texto.piece}: ${peca}`,
+    `${texto.amount}: ${valor}`,
+    '',
+    texto.delivery,
+    ...(entrega.length ? entrega : ['—']),
+    '',
+    texto.nextTitle,
+    texto.next,
+    '',
+    texto.thanks,
+    texto.sign,
+  ].join('\n');
+
+  const linhas = (titulos: string[], valores: (string | null)[]) =>
+    titulos
+      .map((t, i) => {
+        const v = valores[i];
+        if (v === null || v === undefined || v === '') return '';
+        return `<tr><td style="padding:2px 12px 2px 0;color:#8a8378;vertical-align:top">${escaparHtml(t)}</td>` +
+          `<td style="padding:2px 0;color:#1c1b19">${escaparHtml(v)}</td></tr>`;
+      })
+      .join('');
+
+  const corpoHtml = `<!DOCTYPE html><html><body style="margin:0;padding:20px;background:#f5f2ec;font:14px/1.6 system-ui,sans-serif;color:#1c1b19">
+  <div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2ddd3;border-radius:10px;padding:24px">
+    <p style="margin:0 0 4px;color:#a08048;font-size:11px;letter-spacing:.24em;text-transform:uppercase">Ashar Flutes</p>
+    <h1 style="margin:0 0 14px;font:600 20px/1.3 Georgia,serif">${escaparHtml(texto.title)}</h1>
+    <p style="margin:0 0 18px">${escaparHtml(texto.lead)}</p>
+    <table style="border-collapse:collapse;width:100%;margin-bottom:18px">
+      ${linhas(
+        [texto.order, texto.piece, texto.amount],
+        [order.id, peca, valor],
+      )}
+    </table>
+    <h2 style="margin:0 0 6px;font:600 13px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a08048">${escaparHtml(texto.delivery)}</h2>
+    <p style="margin:0 0 18px">${entrega.length ? entrega.map(escaparHtml).join('<br>') : '—'}</p>
+    <h2 style="margin:0 0 6px;font:600 13px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a08048">${escaparHtml(texto.nextTitle)}</h2>
+    <p style="margin:0 0 18px">${escaparHtml(texto.next)}</p>
+    <p style="margin:0 0 4px">${escaparHtml(texto.thanks)}</p>
+    <p style="margin:0;color:#a08048">${escaparHtml(texto.sign)}</p>
+  </div></body></html>`;
+
+  return enviarMensagem(env, {
+    to: order.customer_email,
+    subject: assunto,
+    text: corpoTexto,
+    html: corpoHtml,
+  });
+}
+
+/**
+ * Envia a confirmacao ao comprador e registra o resultado no pedido
+ * (`buyer_notified_at` / `buyer_notified_error`). Nunca lanca.
+ */
+export async function avisarComprador(env: Env, orderId: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'envio desativado' };
+  }
+
+  let resultado: ResultadoAviso;
+  try {
+    resultado = await notificarComprador(env, orderId);
+  } catch (erro) {
+    resultado = { ok: false, error: String(erro).slice(0, 200) };
+  }
+
+  try {
+    await markOrderBuyerNotified(
+      env.DB,
+      orderId,
+      resultado.ok ? Date.now() : null,
+      resultado.ok ? null : (resultado.error ?? 'erro desconhecido').slice(0, 300),
+    );
+  } catch {
+    // Falha ao registrar o resultado tambem nao pode derrubar o webhook.
+  }
+
+  return resultado;
+}
+
+/**
+ * E-mail de teste, disparado pelo painel. Nao grava nada no pedido.
+ */
+export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'o aviso esta desligado (EMAIL_SENDING_ENABLED = "off")' };
+  }
+
+  const ausentes = faltando(env);
+  if (ausentes.length) {
+    return { ok: false, error: `falta configurar: ${ausentes.join(', ')}` };
+  }
+
+  const agora = new Date().toISOString();
+  return enviarMensagem(env, {
+    to: env.EMAIL_TO as string,
+    subject: `Teste de aviso de venda — Ashar Flutes — ${agora}`,
+    text: `Teste do aviso de venda.\n\nSe voce esta lendo isto, o envio de e-mail esta funcionando.\nEnviado em ${agora}.\nPainel: ${origem}/admin`,
+    html:
+      '<p style="font:14px system-ui,sans-serif">Teste do aviso de venda.</p>' +
+      `<p style="font:14px system-ui,sans-serif">Se voce esta lendo isto, o envio de e-mail esta funcionando. Enviado em ${escaparHtml(agora)}.</p>`,
+  });
 }

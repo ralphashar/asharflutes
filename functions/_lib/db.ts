@@ -60,6 +60,12 @@ export interface OrderRow {
   notified_at?: number | null;
   /** Ultimo erro do aviso de venda, quando o envio falhou. */
   notified_error?: string | null;
+  /** Idioma escolhido pelo comprador (pt, en, fr, es, it). */
+  lang?: string | null;
+  /** Epoch ms do envio da confirmacao ao comprador. */
+  buyer_notified_at?: number | null;
+  /** Ultimo erro do e-mail ao comprador. */
+  buyer_notified_error?: string | null;
 }
 
 const PIECE_COLUMNS =
@@ -190,14 +196,25 @@ export async function insertOrder(
     gateway: string;
     expiresAt: number;
     now: number;
+    /** Idioma escolhido pelo comprador (pt, en, fr, es, it). */
+    lang?: string | null;
   },
 ): Promise<void> {
   await db
     .prepare(
-      'INSERT INTO orders (id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at) ' +
-        "VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'pending', ?6, ?7)",
+      'INSERT INTO orders (id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, lang) ' +
+        "VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'pending', ?6, ?7, ?8)",
     )
-    .bind(order.id, order.pieceId, order.currency, order.amount, order.gateway, order.expiresAt, order.now)
+    .bind(
+      order.id,
+      order.pieceId,
+      order.currency,
+      order.amount,
+      order.gateway,
+      order.expiresAt,
+      order.now,
+      order.lang ?? null,
+    )
     .run();
 }
 
@@ -249,7 +266,7 @@ export async function getOrder(db: D1Database, orderId: string): Promise<OrderRo
       .prepare(
         'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
           'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address, ' +
-          'notified_at, notified_error ' +
+          'notified_at, notified_error, lang, buyer_notified_at, buyer_notified_error ' +
           'FROM orders WHERE id = ?1',
       )
       .bind(orderId)
@@ -301,6 +318,7 @@ export async function listOrders(db: D1Database, limit = 100): Promise<OrderList
       'SELECT o.id, o.piece_id, o.currency, o.amount, o.gateway, o.gateway_ref, o.status, o.expires_at, ' +
         'o.created_at, o.payment_intent, o.customer_email, o.customer_name, o.customer_phone, ' +
         'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, o.notified_at, o.notified_error, ' +
+        'o.lang, o.buyer_notified_at, o.buyer_notified_error, ' +
         'p.title_pt AS piece_title, p.type_label AS piece_type_label, p.status AS piece_status ' +
         'FROM orders o LEFT JOIN pieces p ON p.id = o.piece_id ' +
         'ORDER BY o.created_at DESC LIMIT ?1',
@@ -329,6 +347,30 @@ export async function markOrderNotified(
   }
   await db
     .prepare('UPDATE orders SET notified_at = ?2, notified_error = NULL WHERE id = ?1')
+    .bind(orderId, nowMs ?? Date.now())
+    .run();
+}
+
+/**
+ * Registra o resultado da confirmacao enviada ao comprador.
+ * Mesma regra do aviso do atelie: sucesso marca o instante e limpa o erro;
+ * falha guarda o erro e preserva um `buyer_notified_at` anterior.
+ */
+export async function markOrderBuyerNotified(
+  db: D1Database,
+  orderId: string,
+  nowMs: number | null,
+  error: string | null,
+): Promise<void> {
+  if (error) {
+    await db
+      .prepare('UPDATE orders SET buyer_notified_error = ?2 WHERE id = ?1')
+      .bind(orderId, error)
+      .run();
+    return;
+  }
+  await db
+    .prepare('UPDATE orders SET buyer_notified_at = ?2, buyer_notified_error = NULL WHERE id = ?1')
     .bind(orderId, nowMs ?? Date.now())
     .run();
 }

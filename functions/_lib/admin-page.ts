@@ -119,6 +119,14 @@ const PANEL_SCRIPT = `
     refunded: 'estornado'
   };
 
+  var LANG_PT = {
+    pt: 'português',
+    en: 'inglês',
+    fr: 'francês',
+    es: 'espanhol',
+    it: 'italiano'
+  };
+
   function rotuloStatus(status) {
     return STATUS_PT[status] || status;
   }
@@ -189,6 +197,12 @@ const PANEL_SCRIPT = `
         fone.textContent = o.customer_phone;
         comprador.appendChild(fone);
       }
+      if (o.lang) {
+        var idioma = document.createElement('div');
+        idioma.className = 'muted';
+        idioma.textContent = 'e-mail: ' + (LANG_PT[o.lang] || o.lang);
+        comprador.appendChild(idioma);
+      }
       row.appendChild(comprador);
 
       cell(row, moeda(o.amount, o.currency));
@@ -221,13 +235,24 @@ const PANEL_SCRIPT = `
 
       var aviso = document.createElement('td');
       if (o.notified_at) {
-        aviso.textContent = 'enviado ' + dataHora(o.notified_at);
+        aviso.textContent = 'ateliê: enviado ' + dataHora(o.notified_at);
       } else if (o.notified_error) {
-        aviso.textContent = 'falhou: ' + o.notified_error;
+        aviso.textContent = 'ateliê: falhou — ' + o.notified_error;
         aviso.className = 'erro';
       } else {
-        aviso.textContent = '—';
+        aviso.textContent = 'ateliê: —';
         aviso.className = 'muted';
+      }
+      if (o.buyer_notified_at) {
+        var okComprador = document.createElement('div');
+        okComprador.className = 'muted';
+        okComprador.textContent = 'comprador: enviado ' + dataHora(o.buyer_notified_at);
+        aviso.appendChild(okComprador);
+      } else if (o.buyer_notified_error) {
+        var erroComprador = document.createElement('div');
+        erroComprador.className = 'erro';
+        erroComprador.textContent = 'comprador: falhou — ' + o.buyer_notified_error;
+        aviso.appendChild(erroComprador);
       }
       row.appendChild(aviso);
 
@@ -238,6 +263,14 @@ const PANEL_SCRIPT = `
         back.textContent = 'Estornar';
         back.addEventListener('click', function () { refundOrder(o); });
         actions.appendChild(back);
+      }
+      if (o.status === 'paid' && o.customer_email) {
+        var reenviar = document.createElement('button');
+        reenviar.type = 'button';
+        reenviar.textContent = 'Reenviar confirmação';
+        reenviar.style.marginLeft = '.4rem';
+        reenviar.addEventListener('click', function () { resendBuyerEmail(o); });
+        actions.appendChild(reenviar);
       }
       row.appendChild(actions);
 
@@ -254,6 +287,16 @@ const PANEL_SCRIPT = `
     say('orders-msg', 'Pagamento estornado.' + extra, 'ok');
     await loadOrders();
     await loadPieces();
+  }
+
+  async function resendBuyerEmail(o) {
+    if (!confirm('Reenviar a confirmação para ' + o.customer_email + '?')) return;
+    say('orders-msg', 'Reenviando a confirmação ao comprador…');
+    var res = await api('/api/admin/buyer-email', 'POST', { order_id: o.id });
+    if (!res.ok) { say('orders-msg', res.data.error || 'Falha ao reenviar.', 'error'); return; }
+    var idioma = res.data.lang ? (LANG_PT[res.data.lang] || res.data.lang) : '—';
+    say('orders-msg', 'Confirmação reenviada para ' + res.data.para + ' (' + idioma + ').', 'ok');
+    await loadOrders();
   }
 
   async function loadOrders() {

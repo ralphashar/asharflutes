@@ -31,7 +31,7 @@ import {
   releaseReservation,
 } from '../../_lib/db';
 import { timingSafeEqual } from '../../_lib/gate';
-import { avisarVenda } from '../../_lib/email';
+import { avisarComprador, avisarVenda } from '../../_lib/email';
 
 interface AsaasEvent {
   id?: string;
@@ -111,6 +111,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       await markOrder(env.DB, orderId, 'paid');
       // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
       await avisarVenda(env, { orderId: orderId, status: 'paid', origem });
+      // Confirmacao para o comprador, no idioma que ele escolheu no site.
+      await avisarComprador(env, orderId);
     } else {
       // Pagamento confirmado sem reserva valida: fica para o atelie decidir.
       // Nao ha estorno automatico.

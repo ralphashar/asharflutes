@@ -20,6 +20,7 @@ import {
 } from './db';
 import { computePrices, getDailyRates, getSpread } from './pricing';
 import { createCheckoutSession } from './stripe';
+import { normalizeLang, stripeLocale } from './lang';
 
 export type CheckoutFlowResult =
   | { ok: true; url: string; orderId: string; amount: number; currency: string; expiresAt: number }
@@ -30,9 +31,10 @@ export const RESERVE_TTL_MS = 35 * 60 * 1000;
 
 export async function iniciarCheckoutStripe(
   env: Env,
-  params: { pieceId: string; currency: 'usd' | 'eur'; origin: string },
+  params: { pieceId: string; currency: 'usd' | 'eur'; origin: string; lang?: string | null },
 ): Promise<CheckoutFlowResult> {
   const { pieceId, currency, origin } = params;
+  const lang = normalizeLang(params.lang);
 
   const now = Date.now();
   await releaseExpiredReservations(env.DB, now);
@@ -72,6 +74,7 @@ export async function iniciarCheckoutStripe(
     gateway: 'stripe',
     expiresAt,
     now,
+    lang,
   });
 
   let session;
@@ -86,6 +89,7 @@ export async function iniciarCheckoutStripe(
       amount,
       expiresAtMs: expiresAt,
       origin,
+      locale: stripeLocale(lang),
     });
   } catch {
     await releaseReservation(env.DB, piece.id, orderId, now);

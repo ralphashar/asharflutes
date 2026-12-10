@@ -49,6 +49,8 @@ export interface Env {
   EMAIL_TO?: string;
   /** Respostas do aviso vao para ca (o remetente nao tem caixa postal). */
   EMAIL_REPLY_TO?: string;
+  /** Endpoint de envio — padrao: a REST API do Email Sending. Teste local. */
+  EMAIL_SENDING_API_URL?: string;
 
   /** Banco de pecas, pedidos, configuracoes e cambio do dia. */
   DB: D1Database;  /** Bucket de videos. */

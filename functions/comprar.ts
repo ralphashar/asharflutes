@@ -1,5 +1,5 @@
 /**
- * GET /comprar?peca=042&moeda=usd — Onda 2' (2026-12-09).
+ * GET /comprar?peca=042&moeda=usd&lang=pt — Onda 2' (2026-12-09).
  *
  * Link de compra direto: cria a sessao de checkout da Stripe e redireciona o
  * navegador para a pagina da Stripe.
@@ -9,11 +9,15 @@
  *    perde quando a pessoa copia e cola — um link nosso nao sofre disso;
  * 2. serve como link de compra para enviar por e-mail ou WhatsApp.
  *
+ * `lang` e o idioma escolhido pelo comprador: define o idioma da tela da
+ * Stripe e do e-mail de confirmacao que ele recebe.
+ *
  * A peca e reservada antes da sessao; se a Stripe recusar, a reserva e devolvida.
  */
 
 import type { Env } from './_lib/env';
 import { iniciarCheckoutStripe } from './_lib/checkout-flow';
+import { normalizeLang } from './_lib/lang';
 
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8',
@@ -76,6 +80,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     pieceId,
     currency,
     origin: url.origin,
+    lang: normalizeLang(url.searchParams.get('lang')),
   });
 
   if (!resultado.ok) {

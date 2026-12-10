@@ -37,7 +37,7 @@ import {
   verifyStripeSignature,
   type StripeSession,
 } from '../../_lib/stripe';
-import { avisarVenda } from '../../_lib/email';
+import { avisarComprador, avisarVenda } from '../../_lib/email';
 
 /** Tolerancia da assinatura: 5 minutos (mesma politica da Stripe). */
 const SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -180,6 +180,8 @@ async function handleCompleted(env: Env, event: StripeEvent, origem: string): Pr
     await markOrder(env.DB, ids.orderId, 'paid', session.payment_intent ?? null);
     // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
     await avisarVenda(env, { orderId: ids.orderId, status: 'paid', origem });
+    // Confirmacao para o comprador, no idioma que ele escolheu no site.
+    await avisarComprador(env, ids.orderId);
     return;
   }
 

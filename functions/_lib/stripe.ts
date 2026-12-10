@@ -173,6 +173,8 @@ export interface StripeSessionRequest {
   amount: number;
   expiresAtMs: number;
   origin: string;
+  /** `locale` da tela hospedada da Stripe (pt-BR, en, fr, es, it). */
+  locale?: string;
 }
 
 /** Cria a Checkout Session com o preco calculado no servidor. */
@@ -187,6 +189,8 @@ export async function createCheckoutSession(req: StripeSessionRequest): Promise<
   body.set('client_reference_id', req.orderId);
   body.set('metadata[piece_id]', req.pieceId);
   body.set('metadata[order_id]', req.orderId);
+  // A tela de pagamento fala o idioma do comprador.
+  if (req.locale) body.set('locale', req.locale);
   // Retorno para a pagina de status do pedido (nao para a vitrine).
   body.set('success_url', `${req.origin}/pedido?order=${encodeURIComponent(req.orderId)}`);
   body.set('cancel_url', `${req.origin}/pedido?order=${encodeURIComponent(req.orderId)}&cancelado=1`);
