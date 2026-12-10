@@ -19,6 +19,7 @@ import { ADMIN_STATUSES, getOrdersByIds, getPiece, listAllPieces, markOrder, typ
 const ID_RE = /^\d{1,4}$/;
 const TYPE_RE = /^[a-z0-9-]{2,20}$/;
 const VIDEO_KEY_RE = /^[A-Za-z0-9_-]{1,40}\.(mp4|webm|mov)$/;
+const IMAGE_KEY_RE = /^[A-Za-z0-9_-]{1,40}\.(jpg|jpeg|png|webp)$/;
 const MAX_PRICE_BRL = 1_000_000;
 
 interface PieceInput {
@@ -31,6 +32,8 @@ interface PieceInput {
   length?: unknown;
   tuning?: unknown;
   video_key?: unknown;
+  poster_key?: unknown;
+  photo_key?: unknown;
   status?: unknown;
 }
 
@@ -52,6 +55,8 @@ interface NormalizedPiece {
   length: string | null;
   tuning: string | null;
   video_key: string | null;
+  poster_key: string | null;
+  photo_key: string | null;
   status: string | null;
 }
 
@@ -111,6 +116,12 @@ function normalize(input: PieceInput, requireId: boolean): Result {
   const videoKey = optionalText(input.video_key, 80);
   if (videoKey && !VIDEO_KEY_RE.test(videoKey)) return { ok: false, error: 'video_key invalido' };
 
+  const posterKey = optionalText(input.poster_key, 80);
+  if (posterKey && !IMAGE_KEY_RE.test(posterKey)) return { ok: false, error: 'poster_key invalido' };
+
+  const photoKey = optionalText(input.photo_key, 80);
+  if (photoKey && !IMAGE_KEY_RE.test(photoKey)) return { ok: false, error: 'photo_key invalido' };
+
   let status: string | null = null;
   if (input.status !== undefined && input.status !== null && input.status !== '') {
     if (typeof input.status !== 'string' || !(ADMIN_STATUSES as readonly string[]).includes(input.status)) {
@@ -141,6 +152,8 @@ function normalize(input: PieceInput, requireId: boolean): Result {
       length: optionalText(input.length, 40),
       tuning: optionalText(input.tuning, 60),
       video_key: videoKey,
+      poster_key: posterKey,
+      photo_key: photoKey,
       status,
     },
   };
@@ -200,8 +213,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = Date.now();
   await env.DB.prepare(
     'INSERT INTO pieces (id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
-      'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, created_at, updated_at) ' +
-      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)',
+      'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, ' +
+      'created_at, updated_at) ' +
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)',
   )
     .bind(
       p.id,
@@ -222,6 +236,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       p.length,
       p.tuning,
       p.video_key,
+      p.poster_key,
+      p.photo_key,
       now,
       now,
     )
@@ -257,9 +273,10 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   await env.DB.prepare(
     'UPDATE pieces SET type = ?2, type_label = ?3, status = ?4, price_brl = ?5, title_pt = ?6, title_en = ?7, ' +
       'title_fr = ?8, title_es = ?9, title_it = ?10, desc_pt = ?11, desc_en = ?12, desc_fr = ?13, desc_es = ?14, ' +
-      'desc_it = ?15, length = ?16, tuning = ?17, video_key = ?18, updated_at = ?19, ' +
-      'reserved_until = CASE WHEN ?20 THEN NULL ELSE reserved_until END, ' +
-      'order_id = CASE WHEN ?20 THEN NULL ELSE order_id END WHERE id = ?1',
+      'desc_it = ?15, length = ?16, tuning = ?17, video_key = ?18, poster_key = ?19, photo_key = ?20, ' +
+      'updated_at = ?21, ' +
+      'reserved_until = CASE WHEN ?22 THEN NULL ELSE reserved_until END, ' +
+      'order_id = CASE WHEN ?22 THEN NULL ELSE order_id END WHERE id = ?1',
   )
     .bind(
       p.id,
@@ -280,6 +297,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
       p.length,
       p.tuning,
       p.video_key,
+      p.poster_key,
+      p.photo_key,
       now,
       encerraReserva ? 1 : 0,
     )

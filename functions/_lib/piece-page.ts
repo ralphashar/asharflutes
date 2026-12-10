@@ -30,6 +30,8 @@ export interface PecaView {
   precoUsd: number | null;
   precoEur: number | null;
   videoKey: string | null;
+  /** Imagem de capa (um frame do video): vira o og:image e a espera do video. */
+  posterKey: string | null;
   lang: Lang;
   /** Idiomas em que a peca tem traducao de verdade (o hreflang segue esta lista). */
   idiomas: string[];
@@ -53,6 +55,12 @@ const CSS_PECA = `
   .ficha dd { margin: 0; color: var(--site-claro); }
   .preco { font-family: Cinzel, Georgia, serif; font-size: 1.7rem; color: var(--site-ouro); margin: .4rem 0 .2rem; }
   .precos { font-size: .8rem; color: var(--site-salvia); }
+  .moedas { display: inline-flex; gap: .35rem; margin: .9rem 0 0; }
+  .moedas button { background: transparent; border: 1px solid var(--site-borda); color: var(--site-salvia);
+                   border-radius: 999px; padding: .22rem .75rem; font: inherit; font-size: .72rem; cursor: pointer;
+                   letter-spacing: .06em; }
+  .moedas button:hover { border-color: var(--site-ouro); color: var(--site-ouro); }
+  .moedas button.ativo { border-color: var(--site-ouro); color: var(--site-ouro); }
   .descricao { color: var(--site-salvia); font-size: .95rem; line-height: 1.7; white-space: pre-line; }
   .comprar { display: inline-block; margin-top: 1.2rem; padding: .85rem 1.4rem; border-radius: 10px;
              background: var(--site-ouro); color: #0b1b11; text-decoration: none; font-weight: 600;
@@ -159,6 +167,7 @@ export async function montarPeca(
     precoUsd: usd,
     precoEur: eur,
     videoKey: peca.video_key,
+    posterKey: peca.poster_key,
     lang: usado,
     idiomas: idiomas.sort(),
     origem,
@@ -171,7 +180,9 @@ export function paginaPeca(v: PecaView): string {
   const texto = CONFIRMACAO[v.lang];
   const tituloPagina = `${v.titulo} — Opus #${v.id} | Ashar Flutes`;
   const descricao = descricaoCurta(v.descricao);
-  const imagem = `${v.origem}/hero-bg.jpg`;
+  // A imagem de capa e' um frame do proprio video (extraido no painel). Sem
+  // capa, cai na imagem do site.
+  const imagem = v.posterKey ? `${v.origem}/api/media/${v.posterKey}` : `${v.origem}/hero-bg.jpg`;
 
   // O hreflang so aponta para idiomas em que a peca tem traducao: mandar o
   // Google para uma pagina em outra lingua com o mesmo conteudo e o que faz o
@@ -221,8 +232,7 @@ export function paginaPeca(v: PecaView): string {
     .filter(Boolean)
     .join(' · ');
 
-  // O botao compra na moeda da pagina: em portugues, o checkout em reais
-  // (Asaas); nos demais, o checkout da Stripe.
+  // O botao compra na moeda escolhida. O padrao segue o idioma da pagina.
   const linkCompra = emReais
     ? `/checkout/brl?peca=${encodeURIComponent(v.id)}&lang=pt`
     : `/comprar?peca=${encodeURIComponent(v.id)}&lang=${v.lang}`;
@@ -236,6 +246,30 @@ export function paginaPeca(v: PecaView): string {
       return `      <a href="${url}"${atual}>${code}</a>`;
     })
     .join('\n');
+
+  // Dados para o seletor de moeda (funciona sem JavaScript no preco inicial).
+  const moedas = [
+    ...(emReais ? ['brl'] : []),
+    'usd',
+    'eur',
+  ];
+  const precosPorMoeda: Record<string, string> = {
+    brl: reais(v.precoBrl),
+    usd: dolares(v.precoUsd) ?? '—',
+    eur: euros(v.precoEur) ?? '—',
+  };
+  const linksPorMoeda: Record<string, string> = {
+    brl: `/checkout/brl?peca=${encodeURIComponent(v.id)}&lang=pt`,
+    usd: `/comprar?peca=${encodeURIComponent(v.id)}&lang=${v.lang}&moeda=usd`,
+    eur: `/comprar?peca=${encodeURIComponent(v.id)}&lang=${v.lang}&moeda=eur`,
+  };
+  const dados = {
+    moedas,
+    padrao: emReais ? 'brl' : 'usd',
+    precos: precosPorMoeda,
+    links: linksPorMoeda,
+    brl: emReais,
+  };
 
   return `<!DOCTYPE html>
 <html lang="${v.lang}">
@@ -271,7 +305,7 @@ ${SITE_HEADER_HTML}
     <div class="midia">
       ${
         v.videoKey
-          ? `<video controls playsinline preload="metadata" poster="${v.origem}/hero-bg.jpg" src="${v.origem}/api/media/${escapar(v.videoKey)}"></video>`
+          ? `<video controls playsinline preload="metadata" poster="${imagem}" src="${v.origem}/api/media/${escapar(v.videoKey)}"></video>`
           : '<div class="sem-video">Demonstração em vídeo em preparação.</div>'
       }
     </div>
@@ -286,12 +320,22 @@ ${SITE_HEADER_HTML}
         ${v.afinacao ? `<dt>Afinação</dt><dd>${escapar(v.afinacao)}</dd>` : ''}
       </dl>
 
-      <div class="preco">${precoPrincipal}</div>
-      ${outras ? `<div class="precos">${escapar(outras)}</div>` : ''}
+      <div class="moedas" id="moedas">
+        ${moedas
+          .map(
+            (m) =>
+              `<button type="button" data-moeda="${m}" class="${m === (emReais ? 'brl' : 'usd') ? 'ativo' : ''}">${
+                m === 'brl' ? 'R$' : m === 'usd' ? 'US$' : '€'
+              }</button>`,
+          )
+          .join('\n        ')}
+      </div>
+      <div class="preco" id="preco">${precoPrincipal}</div>
+      ${outras ? `<div class="precos" id="precos">${escapar(outras)}</div>` : ''}
 
       <p class="descricao">${escapar(v.descricao)}</p>
 
-      <a class="comprar" href="${linkCompra}">Comprar esta peça</a>
+      <a class="comprar" id="comprar" href="${linkCompra}">Comprar esta peça</a>
       <br>
       <a class="voltar" href="/${v.lang}">← Voltar à coleção</a>
 
@@ -301,6 +345,41 @@ ${linksIdioma}
     </div>
   </div>
 </main>
+<script id="dados-moedas" type="application/json">${JSON.stringify(dados)}</script>
+<script>
+(function () {
+  var el = document.getElementById('dados-moedas');
+  if (!el) return;
+  var dados;
+  try { dados = JSON.parse(el.textContent); } catch (e) { return; }
+
+  var preco = document.getElementById('preco');
+  var outras = document.getElementById('precos');
+  var comprar = document.getElementById('comprar');
+  var botoes = Array.prototype.slice.call(document.querySelectorAll('#moedas button'));
+
+  function aplicar(moeda) {
+    if (!dados.precos[moeda]) return;
+    if (preco) preco.textContent = dados.precos[moeda];
+    if (outras) {
+      var resto = dados.moedas
+        .filter(function (m) { return m !== moeda; })
+        .map(function (m) { return dados.precos[m]; })
+        .filter(Boolean);
+      outras.textContent = resto.join(' · ');
+    }
+    if (comprar) comprar.setAttribute('href', dados.links[moeda]);
+    botoes.forEach(function (b) {
+      if (b.getAttribute('data-moeda') === moeda) b.classList.add('ativo');
+      else b.classList.remove('ativo');
+    });
+  }
+
+  botoes.forEach(function (b) {
+    b.addEventListener('click', function () { aplicar(b.getAttribute('data-moeda')); });
+  });
+})();
+</script>
 </body>
 </html>`;
 }

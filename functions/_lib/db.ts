@@ -34,6 +34,10 @@ export interface PieceRow {
   length: string | null;
   tuning: string | null;
   video_key: string | null;
+  /** Imagem de capa: um frame do video (imagem de espera e og:image). */
+  poster_key: string | null;
+  /** Foto para o feed do Google Merchant (nao aparece na pagina). */
+  photo_key: string | null;
   reserved_until: number | null;
   order_id: string | null;
   created_at: number;
@@ -70,8 +74,8 @@ export interface OrderRow {
 
 const PIECE_COLUMNS =
   'id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
-  'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, reserved_until, order_id, ' +
-  'created_at, updated_at';
+  'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, ' +
+  'reserved_until, order_id, created_at, updated_at';
 
 export async function getSetting(db: D1Database, key: string, fallback: string): Promise<string> {
   const row = await db.prepare('SELECT value FROM settings WHERE key = ?1').bind(key).first<{ value: string }>();

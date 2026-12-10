@@ -14,12 +14,17 @@
 
 import type { Env } from '../../_lib/env';
 
-const KEY_RE = /^[A-Za-z0-9_-]{1,40}\.(mp4|webm|mov)$/;
+const KEY_RE = /^[A-Za-z0-9_-]{1,40}\.(mp4|webm|mov|jpg|jpeg|png|webp)$/;
 const CONTENT_TYPES: Record<string, string> = {
   mp4: 'video/mp4',
   webm: 'video/webm',
   mov: 'video/quicktime',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
 };
+const EXTENSOES_VIDEO = ['mp4', 'webm', 'mov'];
 
 /**
  * Resposta 404. Fica em funcao (e nao em constante de modulo) de proposito:
@@ -33,9 +38,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, request, env })
   const key = typeof params.key === 'string' ? params.key : '';
   if (!KEY_RE.test(key)) return notFound();
 
-  const r2Key = `videos/${key}`;
   const extension = key.slice(key.lastIndexOf('.') + 1);
   const contentType = CONTENT_TYPES[extension] ?? 'application/octet-stream';
+  // Video vai para `videos/`; as imagens (capa e foto) para `imagens/`.
+  const r2Key = `${EXTENSOES_VIDEO.indexOf(extension) >= 0 ? 'videos' : 'imagens'}/${key}`;
 
   const baseHeaders = (): Headers => {
     const headers = new Headers({

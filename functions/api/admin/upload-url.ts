@@ -25,21 +25,55 @@ const EXTENSIONS: Record<string, string> = {
   'video/webm': 'webm',
   'video/quicktime': 'mov',
 };
+const EXTENSIONS_IMAGEM: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 const ID_RE = /^\d{1,4}$/;
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
-  const body = await readJson<{ piece_id?: unknown; content_type?: unknown; size?: unknown }>(request);
+  const body = await readJson<{
+    piece_id?: unknown;
+    content_type?: unknown;
+    size?: unknown;
+    kind?: unknown;
+  }>(request);
   if (!body) return json({ error: 'corpo invalido' }, 400);
 
   const rawId = typeof body.piece_id === 'string' || typeof body.piece_id === 'number' ? String(body.piece_id).trim() : '';
   if (!ID_RE.test(rawId)) return json({ error: 'piece_id invalido' }, 400);
 
+  // `video` (padrao), `poster` (a capa extraida do video) ou `photo` (a foto
+  // para o feed do Google Merchant — nao aparece na pagina).
+  const kind = typeof body.kind === 'string' ? body.kind : 'video';
   const contentType = typeof body.content_type === 'string' ? body.content_type : '';
-  const extension = EXTENSIONS[contentType];
-  if (!extension) return json({ error: 'tipo de video nao aceito: use mp4, webm ou mov' }, 400);
+
+  let folder: string;
+  let prefix: string;
+  let extension: string | undefined;
+
+  if (kind === 'video') {
+    extension = EXTENSIONS[contentType];
+    folder = 'videos';
+    prefix = '';
+  } else if (kind === 'poster' || kind === 'photo') {
+    extension = EXTENSIONS_IMAGEM[contentType];
+    folder = 'imagens';
+    prefix = kind === 'poster' ? 'capa-' : 'foto-';
+  } else {
+    return json({ error: 'kind invalido: use video, poster ou photo' }, 400);
+  }
+
+  if (!extension) {
+    return json(
+      { error: kind === 'video' ? 'tipo de video nao aceito: use mp4, webm ou mov' : 'tipo de imagem nao aceito: use jpeg, png ou webp' },
+      400,
+    );
+  }
 
   const size = Number(body.size);
   if (!Number.isFinite(size) || size <= 0 || size > MAX_BYTES) {
@@ -53,7 +87,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const pieceId = rawId.padStart(3, '0');
-  const key = `${pieceId}-${Date.now()}.${extension}`;
+  const key = `${prefix}${pieceId}-${Date.now()}.${extension}`;
 
   const client = new AwsClient({
     service: 's3',
@@ -62,7 +96,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   });
 
-  const target = `https://${accountId}.r2.cloudflarestorage.com/${bucket}/videos/${key}?X-Amz-Expires=${EXPIRES_SECONDS}`;
+  const target = `https://${accountId}.r2.cloudflarestorage.com/${bucket}/${folder}/${key}?X-Amz-Expires=${EXPIRES_SECONDS}`;
   const signed = await client.sign(
     new Request(target, { method: 'PUT', headers: { 'Content-Type': contentType } }),
     { aws: { signQuery: true, allHeaders: true } },

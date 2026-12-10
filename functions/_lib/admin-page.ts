@@ -676,6 +676,8 @@ const PANEL_SCRIPT = `
       $('f-desc-' + lang).value = p['desc_' + lang] || '';
     });
     $('f-video-key').value = p.video_key || '';
+    $('f-poster-key').value = p.poster_key || '';
+    $('f-photo-key').value = p.photo_key || '';
     $('f-status').value = ['available', 'sold', 'hidden'].indexOf(p.status) >= 0 ? p.status : '';
     $('form-title').textContent = 'Editar peça #' + p.id;
     $('f-status').disabled = false;
@@ -688,7 +690,7 @@ const PANEL_SCRIPT = `
   function resetForm() {
     $('editing').value = '';
     $('f-id').readOnly = false;
-    ['f-id', 'f-type-label', 'f-price', 'f-length', 'f-tuning', 'f-title-pt', 'f-desc-pt', 'f-video-key'].forEach(function (id) {
+    ['f-id', 'f-type-label', 'f-price', 'f-length', 'f-tuning', 'f-title-pt', 'f-desc-pt', 'f-video-key', 'f-poster-key', 'f-photo-key'].forEach(function (id) {
       $(id).value = '';
     });
     LANGS.forEach(function (lang) {
@@ -721,6 +723,8 @@ const PANEL_SCRIPT = `
       length: $('f-length').value.trim(),
       tuning: $('f-tuning').value.trim(),
       video_key: $('f-video-key').value.trim(),
+      poster_key: $('f-poster-key').value.trim(),
+      photo_key: $('f-photo-key').value.trim(),
       status: $('f-status').value
     };
   }
@@ -761,36 +765,117 @@ const PANEL_SCRIPT = `
     else say('translate-msg', 'Campos traduzidos. Revise antes de salvar.', 'ok');
   }
 
+  /**
+   * Extrai um frame do video como JPEG (a capa da peca).
+   *
+   * Tudo acontece no navegador: o video local vira um <video> temporario, o
+   * primeiro quadro e desenhado num canvas e sai como blob. E assim que a capa
+   * e' sempre um frame do video de verdade — sem ffmpeg no servidor.
+   */
+  function extrairCapa(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var video = document.createElement('video');
+      video.preload = 'auto';
+      video.muted = true;
+      video.playsInline = true;
+      video.src = url;
+
+      function limpar() { URL.revokeObjectURL(url); }
+
+      function desenhar() {
+        try {
+          var canvas = document.createElement('canvas');
+          var largura = Math.min(1280, video.videoWidth || 1280);
+          var altura = Math.round(largura * ((video.videoHeight || 720) / (video.videoWidth || 1280)));
+          canvas.width = largura;
+          canvas.height = altura;
+          canvas.getContext('2d').drawImage(video, 0, 0, largura, altura);
+          canvas.toBlob(function (blob) {
+            limpar();
+            if (blob) resolve(blob); else reject(new Error('nao foi possivel gerar a capa'));
+          }, 'image/jpeg', 0.86);
+        } catch (erro) {
+          limpar();
+          reject(erro);
+        }
+      }
+
+      video.addEventListener('loadeddata', function () {
+        // O primeiro quadro: e onde o atelie enquadra a flauta.
+        try { video.currentTime = 0.05; } catch (e) { desenhar(); }
+      });
+      video.addEventListener('seeked', desenhar);
+      video.addEventListener('error', function () {
+        limpar();
+        reject(new Error('o navegador nao conseguiu ler este video'));
+      });
+      video.load();
+    });
+  }
+
+  /** Envia um arquivo para o R2 (URL pre-assinada) e devolve a chave. */
+  async function enviarParaR2(pieceId, file, kind) {
+    var res = await api('/api/admin/upload-url', 'POST', {
+      piece_id: pieceId,
+      content_type: file.type || 'application/octet-stream',
+      size: file.size,
+      kind: kind
+    });
+    if (!res.ok) throw new Error(res.data.error || 'Falha ao preparar o envio.');
+
+    var put = await fetch(res.data.putUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file
+    });
+    if (!put.ok) throw new Error('O bucket recusou o envio (HTTP ' + put.status + ').');
+    return res.data.key;
+  }
+
   async function upload() {
     var file = $('f-video').files[0];
     if (!file) { say('upload-msg', 'Escolha um arquivo de vídeo.', 'error'); return; }
     var pieceId = $('f-id').value.trim();
     if (!pieceId) { say('upload-msg', 'Informe o nº da peça antes de enviar o vídeo.', 'error'); return; }
     $('upload').disabled = true;
-    say('upload-msg', 'Gerando URL de envio…');
-    var res = await api('/api/admin/upload-url', 'POST', {
-      piece_id: pieceId,
-      content_type: file.type,
-      size: file.size
-    });
-    if (!res.ok) { $('upload').disabled = false; say('upload-msg', res.data.error || 'Falha ao preparar o envio.', 'error'); return; }
     say('upload-msg', 'Enviando ' + Math.round(file.size / 1024 / 1024) + ' MB para o bucket…');
-    var put;
     try {
-      put = await fetch(res.data.putUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file
-      });
-    } catch (e) {
-      $('upload').disabled = false;
-      say('upload-msg', 'Falha de rede no envio (verifique o CORS do bucket).', 'error');
-      return;
+      var chave = await enviarParaR2(pieceId, file, 'video');
+      $('f-video-key').value = chave;
+
+      // A capa: um frame do proprio video, extraido aqui no navegador.
+      try {
+        say('upload-msg', 'Vídeo enviado. Extraindo a capa…');
+        var blob = await extrairCapa(file);
+        var chaveCapa = await enviarParaR2(pieceId, blob, 'poster');
+        $('f-poster-key').value = chaveCapa;
+        say('upload-msg', 'Vídeo enviado (' + chave + ') e capa gerada (' + chaveCapa + '). Salve a peça para vincular.', 'ok');
+      } catch (erroCapa) {
+        say('upload-msg', 'Vídeo enviado (' + chave + '), mas a capa não pôde ser gerada: ' + erroCapa.message + '. Salve a peça e envie a capa depois.', 'error');
+      }
+    } catch (erro) {
+      say('upload-msg', 'Falha no envio: ' + erro.message, 'error');
     }
     $('upload').disabled = false;
-    if (!put.ok) { say('upload-msg', 'O bucket recusou o envio (HTTP ' + put.status + ').', 'error'); return; }
-    $('f-video-key').value = res.data.key;
-    say('upload-msg', 'Vídeo enviado (' + res.data.key + '). Salve a peça para vincular.', 'ok');
+  }
+
+  /** Foto para o feed do Google Merchant (nao aparece na pagina). */
+  async function uploadFoto() {
+    var file = $('f-foto').files[0];
+    if (!file) { say('foto-msg', 'Escolha um arquivo de imagem.', 'error'); return; }
+    var pieceId = $('f-id').value.trim();
+    if (!pieceId) { say('foto-msg', 'Informe o nº da peça antes de enviar a foto.', 'error'); return; }
+    $('foto').disabled = true;
+    say('foto-msg', 'Enviando a foto…');
+    try {
+      var chave = await enviarParaR2(pieceId, file, 'photo');
+      $('f-photo-key').value = chave;
+      say('foto-msg', 'Foto enviada (' + chave + '). Salve a peça para vincular.', 'ok');
+    } catch (erro) {
+      say('foto-msg', 'Falha no envio: ' + erro.message, 'error');
+    }
+    $('foto').disabled = false;
   }
 
   async function saveSpread() {
@@ -819,6 +904,7 @@ const PANEL_SCRIPT = `
   $('reset').addEventListener('click', resetForm);
   $('translate').addEventListener('click', translate);
   $('upload').addEventListener('click', upload);
+  $('foto').addEventListener('click', uploadFoto);
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
@@ -995,6 +1081,18 @@ export function panelPage(): string {
       <button id="upload" type="button">Enviar vídeo</button>
     </div>
     <p class="msg" id="upload-msg"></p>
+    <p class="muted">Ao enviar o vídeo, o painel extrai o primeiro quadro e usa como capa (é a imagem que
+      aparece no compartilhamento e na busca). Enquadre a flauta no primeiro quadro.</p>
+
+    <label>Foto para o Google Merchant (opcional, não aparece na página)
+      <input id="f-foto" type="file" accept="image/jpeg,image/png,image/webp">
+    </label>
+    <input type="hidden" id="f-photo-key" value="">
+    <div class="actions">
+      <button id="foto" type="button">Enviar foto</button>
+    </div>
+    <p class="msg" id="foto-msg"></p>
+    <input type="hidden" id="f-poster-key" value="">
 
     <div class="actions">
       <button id="save" class="primary" type="button">Salvar peça</button>
