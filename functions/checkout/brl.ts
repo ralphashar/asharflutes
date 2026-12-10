@@ -40,10 +40,15 @@ const STYLE = `
   .linha { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
   label { display: grid; gap: .3rem; font-size: .8rem; color: var(--site-salvia); margin-bottom: .8rem; }
   label > span { display: block; }
+  label > span { display: block; }
   input { width: 100%; padding: .55rem .65rem; border-radius: 8px; border: 1px solid var(--site-borda);
           background: #0a1a11; color: var(--site-claro); font: inherit; }
   input:focus { outline: none; border-color: var(--site-ouro); }
   .obs { font-size: .8rem; color: var(--site-salvia); margin: .4rem 0 1rem; }
+  .aviso { border: 1px solid var(--site-ouro); border-left-width: 3px; border-radius: 10px;
+           background: rgba(201, 154, 91, .07); padding: .9rem 1.1rem; margin: 0 0 1.2rem; }
+  .aviso p { margin: .35rem 0 0; font-size: .88rem; color: var(--site-salvia); }
+  .aviso .aviso-titulo { margin: 0; color: var(--site-ouro); font-weight: 600; font-size: .92rem; }
   .erro { border-left: 3px solid #8a4438; padding: .8rem 1rem; background: #1d1615; border-radius: 0 8px 8px 0;
           color: #e8b9b0; font-size: .9rem; margin-bottom: 1.2rem; }
   button { width: 100%; padding: .85rem 1rem; border: 0; border-radius: 10px; background: var(--site-ouro); color: #0b1b11;
@@ -154,8 +159,16 @@ ${SITE_HEADER_HTML}
   <div class="resumo">
     <div class="peca">Opus #${pecaId} — ${tituloPeca}</div>
     <div class="valor">${reais(valorCentavos)}</div>
-    <div class="obs">Peça única: a reserva vale enquanto a Fatura não for paga ou cancelada.</div>
+    <div class="obs">Peça única: a reserva vale enquanto o pagamento não for concluído ou cancelado.</div>
   </div>
+
+  <div class="aviso">
+    <p class="aviso-titulo">Pagamento em reais (BRL) — somente para pagamentos e envios no Brasil.</p>
+    <p>Ao continuar, você vai para a <strong>página de pagamento segura</strong>, onde o cartão ou o Pix
+      são processados. Aqui pedimos apenas os seus dados e o endereço de entrega —
+      <strong>nenhum dado de cartão é pedido nesta página</strong>.</p>
+  </div>
+
   ${erro ? `<div class="erro">${erro}</div>` : ''}
   <form method="post" action="/checkout/brl">
     <input type="hidden" name="piece_id" value="${pecaId}">
@@ -203,9 +216,10 @@ ${SITE_HEADER_HTML}
           <input name="state" maxlength="2" value="${v.state ?? ''}">
         </label>
       </div>
-      <p class="obs">O CEP é o que o Asaas usa para completar cidade e estado; o número do endereço vai em campo separado, como ele exige. O endereço de entrega é diferente do endereço de cobrança do cartão — a Fatura permite informar os dois. A compra em reais é só para o Brasil: o país fica Brasil.</p>
+      <p class="obs">Precisamos do CEP para completar a cidade e o estado. O número do endereço vai em campo
+        separado, e o endereço de entrega pode ser diferente do endereço de cobrança do cartão.</p>
     </fieldset>
-    <button type="submit">Ir para a Fatura segura</button>
+    <button type="submit">Ir para o pagamento seguro</button>
   </form>
   <a class="volta" href="/">← Voltar à coleção</a>
 </main>
