@@ -377,6 +377,38 @@ export async function avisarComprador(env: Env, orderId: string, origem: string)
 }
 
 /**
+ * Envia o codigo de 6 digitos do login do painel para o endereco do atelie.
+ *
+ * E o **segundo fator**: a chave (ADMIN_KEY) e o codigo. O codigo nunca e
+ * registrado em texto claro — nem no banco, nem no historico, nem aqui.
+ */
+export async function enviarCodigoOtp(env: Env, para: string, codigo: string): Promise<ResultadoAviso> {
+  const valido = 10;
+  const assunto = `Codigo de acesso do painel — ${codigo}`;
+
+  const texto = [
+    'Codigo de acesso do painel Ashar Flutes',
+    '',
+    `Codigo: ${codigo}`,
+    '',
+    `O codigo vale por ${valido} minutos e so pode ser usado uma vez.`,
+    'Se voce nao pediu este acesso, troque a chave do painel.',
+  ].join('\n');
+
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:20px;background:#f5f2ec;font:15px/1.6 system-ui,sans-serif;color:#241f18">
+  <div style="max-width:30rem;margin:0 auto;background:#fff;border:1px solid #e2ddd3;border-radius:10px;padding:24px;text-align:center">
+    <p style="margin:0 0 4px;color:#8a6a28;font-size:11px;letter-spacing:.24em;text-transform:uppercase">Ashar Flutes</p>
+    <h1 style="margin:0 0 16px;font:600 18px/1.3 Georgia,serif">Codigo de acesso do painel</h1>
+    <p style="margin:0 0 18px;color:#5d6b5e">Digite este codigo no painel:</p>
+    <p style="margin:0 0 18px;font:600 32px/1 Georgia,serif;letter-spacing:.32em;color:#241f18">${escaparHtml(codigo)}</p>
+    <p style="margin:0;color:#8b8375;font-size:13px">Vale por ${valido} minutos e so pode ser usado uma vez.<br>
+      Se voce nao pediu este acesso, troque a chave do painel.</p>
+  </div></body></html>`;
+
+  return enviarMensagem(env, { to: para, subject: assunto, text: texto, html });
+}
+
+/**
  * E-mail de teste, disparado pelo painel. Nao grava nada no pedido.
  */
 export async function enviarTeste(env: Env, origem: string): Promise<ResultadoAviso> {

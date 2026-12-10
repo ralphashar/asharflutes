@@ -56,6 +56,8 @@ const STYLE = `
   label { display: grid; gap: .3rem; font-size: .8rem; color: var(--texto-suave); margin-bottom: .75rem; }
   input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px; border: 1px solid var(--borda-forte);
                             background: var(--campo); color: var(--texto); font: inherit; }
+  input[type="checkbox"] { width: auto; }
+  label.check { display: flex; align-items: center; gap: .45rem; }
   textarea { min-height: 5rem; resize: vertical; }
   button { padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--botao);
            color: var(--texto); font: inherit; cursor: pointer; }
@@ -151,7 +153,7 @@ const PAINEL_NUCLEO_JS = `
 })();
 `;
 
-export function loginPage(error?: string): string {
+export function loginPage(error?: string, manterMarcado = false): string {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -166,12 +168,50 @@ export function loginPage(error?: string): string {
 <main class="login">
   <section>
     <h2>Painel Ashar Flutes</h2>
-    <form method="post" action="/admin/login">
+    <form method="post" action="/admin/login" autocomplete="off">
       <label>Chave do painel
-        <input type="password" name="key" autocomplete="current-password" required>
+        <input type="password" name="key" autocomplete="current-password" required autofocus>
       </label>
-      <div class="actions"><button class="primary" type="submit">Entrar</button></div>
+      <label class="check">
+        <input type="checkbox" name="manter" value="1"${manterMarcado ? ' checked' : ''}> Manter conectado por 30 dias
+      </label>
+      <div class="actions"><button class="primary" type="submit">Receber o código por e-mail</button></div>
       ${error ? `<p class="msg error">${error}</p>` : ''}
+      <p class="muted">Dois fatores: a chave e um código de 6 dígitos enviado para o e-mail do ateliê.
+        Três tentativas erradas bloqueiam o acesso por 1 hora.</p>
+    </form>
+  </section>
+</main>
+</body>
+</html>`;
+}
+
+/** Passo 2 do login: o código que chegou por e-mail. */
+export function otpPage(destino: string, error?: string, manter = false): string {
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Código de acesso — Ashar Flutes</title>
+<style>${STYLE}</style>
+<script>${PAINEL_NUCLEO_JS}</script>
+</head>
+<body>
+<main class="login">
+  <section>
+    <h2>Código de acesso</h2>
+    <form method="post" action="/admin/otp" autocomplete="off">
+      <input type="hidden" name="manter" value="${manter ? '1' : '0'}">
+      <label>Código de 6 dígitos
+        <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus>
+      </label>
+      <div class="actions"><button class="primary" type="submit">Entrar no painel</button></div>
+      ${error ? `<p class="msg error">${error}</p>` : ''}
+      <p class="muted">Enviamos um código para <strong>${destino}</strong>. Ele vale por 10 minutos
+        e só pode ser usado uma vez.</p>
+      <p class="muted"><a href="/admin/login">← Voltar</a></p>
     </form>
   </section>
 </main>
