@@ -57,6 +57,8 @@ export interface TextoConfirmacao {
   delivery: string;
   nextTitle: string;
   next: string;
+  /** Rotulo do link para a pagina de status do pedido. */
+  statusLink: string;
   thanks: string;
   sign: string;
 }
@@ -72,6 +74,7 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     delivery: 'Endereço de entrega',
     nextTitle: 'O que acontece agora',
     next: 'A peça segue por envio expresso, com seguro e rastreio. Você recebe o código de rastreio por e-mail assim que a encomenda for despachada.',
+    statusLink: 'Acompanhe seu pedido:',
     thanks: 'Obrigado pela confiança no ateliê.',
     sign: 'Ateliê Ashar',
   },
@@ -85,6 +88,7 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     delivery: 'Delivery address',
     nextTitle: 'What happens next',
     next: 'The piece travels by express shipping, insured and tracked. You receive the tracking number by email as soon as the parcel is dispatched.',
+    statusLink: 'Track your order:',
     thanks: 'Thank you for trusting the atelier.',
     sign: 'The Ashar atelier',
   },
@@ -98,6 +102,7 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     delivery: 'Adresse de livraison',
     nextTitle: 'La suite',
     next: "La pièce part en express, assurée et suivie. Vous recevez le numéro de suivi par e-mail dès l'expédition du colis.",
+    statusLink: 'Suivez votre commande :',
     thanks: "Merci de faire confiance à l'atelier.",
     sign: "L'atelier Ashar",
   },
@@ -111,6 +116,7 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     delivery: 'Dirección de envío',
     nextTitle: 'Qué pasa ahora',
     next: 'La pieza viaja por envío exprés, con seguro y seguimiento. Recibirás el número de seguimiento por correo en cuanto se despache el paquete.',
+    statusLink: 'Sigue tu pedido:',
     thanks: 'Gracias por confiar en el taller.',
     sign: 'El taller Ashar',
   },
@@ -124,6 +130,7 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     delivery: 'Indirizzo di spedizione',
     nextTitle: 'Cosa succede ora',
     next: 'Il pezzo viaggia in expresso, assicurato e tracciato. Riceverai il numero di tracciamento via e-mail appena il pacco viene spedito.',
+    statusLink: 'Segui il tuo ordine:',
     thanks: "Grazie per la fiducia nell'atelier.",
     sign: "L'atelier Ashar",
   },

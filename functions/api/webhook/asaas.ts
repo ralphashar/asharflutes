@@ -112,7 +112,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
       await avisarVenda(env, { orderId: orderId, status: 'paid', origem });
       // Confirmacao para o comprador, no idioma que ele escolheu no site.
-      await avisarComprador(env, orderId);
+      await avisarComprador(env, orderId, origem);
     } else {
       // Pagamento confirmado sem reserva valida: fica para o atelie decidir.
       // Nao ha estorno automatico.

@@ -262,7 +262,7 @@ async function enviarMensagem(
  * (`paid_pending_review`), o comprador nao deve receber uma confirmacao de uma
  * compra que ainda pode ser estornada.
  */
-export async function notificarComprador(env: Env, orderId: string): Promise<ResultadoAviso> {
+export async function notificarComprador(env: Env, orderId: string, origem: string): Promise<ResultadoAviso> {
   if (avisoDesligado(env)) {
     return { ok: false, error: 'envio desativado' };
   }
@@ -285,6 +285,7 @@ export async function notificarComprador(env: Env, orderId: string): Promise<Res
   const entrega = addressLines(order.shipping_address);
 
   const assunto = texto.subject(order.id, peca, valor);
+  const linkPedido = `${origem}/pedido?order=${encodeURIComponent(order.id)}`;
 
   const corpoTexto = [
     texto.title,
@@ -300,6 +301,8 @@ export async function notificarComprador(env: Env, orderId: string): Promise<Res
     '',
     texto.nextTitle,
     texto.next,
+    '',
+    `${texto.statusLink} ${linkPedido}`,
     '',
     texto.thanks,
     texto.sign,
@@ -330,6 +333,7 @@ export async function notificarComprador(env: Env, orderId: string): Promise<Res
     <p style="margin:0 0 18px">${entrega.length ? entrega.map(escaparHtml).join('<br>') : '—'}</p>
     <h2 style="margin:0 0 6px;font:600 13px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a08048">${escaparHtml(texto.nextTitle)}</h2>
     <p style="margin:0 0 18px">${escaparHtml(texto.next)}</p>
+    <p style="margin:0 0 18px"><a href="${escaparHtml(linkPedido)}" style="display:inline-block;padding:.7rem 1.1rem;border-radius:9px;background:#d9a95c;color:#17150f;text-decoration:none;font-weight:600;font-size:.85rem">${escaparHtml(texto.statusLink)}</a></p>
     <p style="margin:0 0 4px">${escaparHtml(texto.thanks)}</p>
     <p style="margin:0;color:#a08048">${escaparHtml(texto.sign)}</p>
   </div></body></html>`;
@@ -346,14 +350,14 @@ export async function notificarComprador(env: Env, orderId: string): Promise<Res
  * Envia a confirmacao ao comprador e registra o resultado no pedido
  * (`buyer_notified_at` / `buyer_notified_error`). Nunca lanca.
  */
-export async function avisarComprador(env: Env, orderId: string): Promise<ResultadoAviso> {
+export async function avisarComprador(env: Env, orderId: string, origem: string): Promise<ResultadoAviso> {
   if (avisoDesligado(env)) {
     return { ok: false, error: 'envio desativado' };
   }
 
   let resultado: ResultadoAviso;
   try {
-    resultado = await notificarComprador(env, orderId);
+    resultado = await notificarComprador(env, orderId, origem);
   } catch (erro) {
     resultado = { ok: false, error: String(erro).slice(0, 200) };
   }

@@ -21,6 +21,7 @@ import { getOrder } from '../../_lib/db';
 import { avisarComprador } from '../../_lib/email';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const origem = new URL(request.url).origin;
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
@@ -32,7 +33,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!order) return json({ error: 'pedido nao encontrado' }, 404);
   if (!order.customer_email) return json({ error: 'o pedido nao tem e-mail do comprador' }, 409);
 
-  const resultado = await avisarComprador(env, orderId);
+  const resultado = await avisarComprador(env, orderId, origem);
   if (!resultado.ok) {
     return json({ error: resultado.error ?? 'falha no envio', lang: order.lang ?? null }, 502);
   }

@@ -181,7 +181,7 @@ async function handleCompleted(env: Env, event: StripeEvent, origem: string): Pr
     // Aviso por e-mail para o atelie. Nao derruba o webhook se falhar.
     await avisarVenda(env, { orderId: ids.orderId, status: 'paid', origem });
     // Confirmacao para o comprador, no idioma que ele escolheu no site.
-    await avisarComprador(env, ids.orderId);
+    await avisarComprador(env, ids.orderId, origem);
     return;
   }
 
