@@ -1010,6 +1010,17 @@ export function panelPage(): string {
     <p class="msg" id="email-msg"></p>
   </section>
 
+  <section data-bloco="feed">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
+    <h2>Feed para o Google Shopping</h2>
+    <p class="muted">O feed sai direto do catálogo do painel: preço, foto, vídeo, disponibilidade e o link da peça.
+      No Merchant Center, cadastre um dos endereços abaixo em “feeds RSS”.</p>
+    <p class="muted">RSS: <code>/feed.xml</code> · CSV: <code>/feed.csv</code> — com <code>?lang=</code>
+      (pt, en, fr, es, it) e <code>?moeda=</code> (brl, usd, eur).</p>
+    <p class="muted">Entram no feed só as peças disponíveis. A imagem do anúncio é a foto da peça; sem foto, usa a
+      capa (o frame do vídeo).</p>
+  </section>
+
   <section data-bloco="nova-peca">
     <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2 id="form-title">Nova peça</h2>
