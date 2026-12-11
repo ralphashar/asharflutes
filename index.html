@@ -345,7 +345,7 @@
               <svg class="w-8 h-8 fill-current ml-1" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             </div>
             <p class="text-sm font-serif text-brand-light font-medium" id="modal-video-prompt">Playing High-Definition Acoustic Demonstration</p>
-            <span class="text-xs text-brand-gold tracking-widest uppercase mt-2">Cloudflare R2 Direct Stream</span>
+            <span class="text-xs text-brand-gold tracking-widest uppercase mt-2" id="modal-video-note"></span>
           </div>
         </div>
       </div>
@@ -889,7 +889,6 @@
         badge_available: "Available",
         badge_sold: "Sold · Archived",
         play_video: "Play Acoustic Demonstration",
-        video_recorded: "Cloudflare R2 Video · Opus",
         length_label: "Length",
         tuning_label: "Tuning",
         price_label: "All-Inclusive Price",
@@ -950,7 +949,6 @@
         badge_available: "Disponible",
         badge_sold: "Vendu · Archivé",
         play_video: "Écouter la Démonstration Acoustique",
-        video_recorded: "Vidéo Cloudflare R2 · Opus",
         length_label: "Longueur",
         tuning_label: "Accordage",
         price_label: "Prix Tout Inclus",
@@ -1011,7 +1009,6 @@
         badge_available: "Disponible",
         badge_sold: "Vendida · Archivada",
         play_video: "Reproducir Demostración Acústica",
-        video_recorded: "Video Cloudflare R2 · Opus",
         length_label: "Longitud",
         tuning_label: "Afinación",
         price_label: "Precio Todo Incluido",
@@ -1072,7 +1069,6 @@
         badge_available: "Disponibile",
         badge_sold: "Venduta · Archiviata",
         play_video: "Ascolta la Dimostrazione Acustica",
-        video_recorded: "Video Cloudflare R2 · Opus",
         length_label: "Lunghezza",
         tuning_label: "Accordo",
         price_label: "Prezzo Tutto Incluso",
@@ -1133,7 +1129,6 @@
         badge_available: "Disponível",
         badge_sold: "Vendida · Acervo",
         play_video: "Ouvir Demonstração Acústica",
-        video_recorded: "Vídeo Cloudflare R2 · Opus",
         length_label: "Comprimento",
         tuning_label: "Afinação",
         price_label: "Valor Total da Peça",
@@ -1284,12 +1279,18 @@
                 </span>
               `}
 
-              <div class="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-t from-black/90 via-transparent to-black/40">
-                <div class="w-16 h-16 rounded-full ${isAvailable ? 'bg-brand-gold/20 border-brand-gold text-brand-gold group-hover:scale-110 group-hover:bg-brand-gold group-hover:text-black' : 'bg-white/10 border-white/20 text-white/80 hover:scale-110'} border flex items-center justify-center transition-all cursor-pointer shadow-lg mb-4">
+              ${item.poster_url ? `
+                <img src="${item.poster_url}" alt="${item.title[currentLang] || item.title.pt}"
+                     class="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                     loading="lazy" />
+              ` : ''}
+
+              <div class="relative z-10 w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-t from-black/85 via-black/25 to-black/45">
+                <div class="w-16 h-16 rounded-full ${isAvailable ? 'bg-brand-gold/25 border-brand-gold text-brand-gold group-hover:scale-110 group-hover:bg-brand-gold group-hover:text-black' : 'bg-white/10 border-white/20 text-white/80 hover:scale-110'} border flex items-center justify-center transition-all cursor-pointer shadow-lg mb-4 backdrop-blur-sm">
                   <svg class="w-6 h-6 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 </div>
-                <span class="text-xs text-brand-light font-medium tracking-wider">${t.play_video}</span>
-                <span class="text-[11px] text-brand-muted mt-1">${t.video_recorded} #${item.id}</span>
+                <span class="text-xs text-brand-light font-medium tracking-wider drop-shadow-md">${t.play_video}</span>
+                <span class="text-[11px] text-brand-muted mt-1">Opus #${item.id}</span>
               </div>
             </div>
 
@@ -1485,15 +1486,22 @@
       const placeholder = document.getElementById('modal-video-placeholder');
       if (videoEl && placeholder) {
         if (item.video_url) {
+          // A capa do vídeo é o frame extraído no painel.
+          if (item.poster_url) videoEl.setAttribute('poster', item.poster_url);
+          else videoEl.removeAttribute('poster');
           videoEl.src = item.video_url;
           videoEl.classList.remove('hidden');
           placeholder.classList.add('hidden');
+          videoEl.play().catch(function () { /* o navegador pode pedir um toque */ });
         } else {
           videoEl.removeAttribute('src');
+          videoEl.removeAttribute('poster');
           videoEl.classList.add('hidden');
           placeholder.classList.remove('hidden');
           const prompt = document.getElementById('modal-video-prompt');
           if (prompt) prompt.textContent = t.video_missing;
+          const nota = document.getElementById('modal-video-note');
+          if (nota) nota.textContent = `Opus #${item.id}`;
         }
       }
 

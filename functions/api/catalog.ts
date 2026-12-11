@@ -10,7 +10,7 @@
  * Resposta:
  *   { version, fx: { day, spread, stale } | null, pieces: [ { id, type,
  *     type_label, status, title: {pt,en,fr,es,it}, desc: {...},
- *     specs: { length, tuning }, video_url, prices: { brl, usd, eur } } ] }
+ *     specs: { length, tuning }, video_url, poster_url, prices: { brl, usd, eur } } ] }
  */
 
 import type { Env } from '../_lib/env';
@@ -44,6 +44,8 @@ function toPublicPiece(row: PieceRow, prices: { brl: number; usd: number | null;
     },
     specs: { length: text(row.length), tuning: text(row.tuning) },
     video_url: row.video_key ? `/api/media/${row.video_key}` : null,
+    // A capa e' um frame do proprio video: aparece no card e na imagem de espera.
+    poster_url: row.poster_key ? `/api/media/${row.poster_key}` : null,
     prices,
   };
 }
