@@ -13,7 +13,7 @@
 import type { Env } from '../../../_lib/env';
 import { json, readJson } from '../../../_lib/env';
 import { requireAdmin } from '../../../_lib/admin-auth';
-import { gravarDestino, lerDestino, type BlingDestino } from '../../../_lib/bling';
+import { gravarAutoExport, gravarDestino, lerAutoExport, lerDestino, type BlingDestino } from '../../../_lib/bling';
 
 function idOuNull(valor: unknown): number | null | undefined {
   if (valor === undefined) return undefined; // campo nao enviado: nao mexe
@@ -49,5 +49,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   await gravarDestino(env.DB, proximo);
-  return json({ destino: proximo });
+
+  // Interruptor da exportacao automatica (Onda C): o atelie desliga sem deploy.
+  let autoExport = await lerAutoExport(env.DB);
+  if (corpo.auto_export !== undefined) {
+    if (typeof corpo.auto_export !== 'boolean') {
+      return json({ error: 'auto_export invalido: use true ou false' }, 400);
+    }
+    autoExport = corpo.auto_export;
+    await gravarAutoExport(env.DB, autoExport);
+  }
+
+  return json({ destino: proximo, auto_export: autoExport });
 };

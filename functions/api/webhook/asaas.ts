@@ -33,6 +33,7 @@ import {
 } from '../../_lib/db';
 import { timingSafeEqual } from '../../_lib/gate';
 import { avisarComprador, avisarVenda } from '../../_lib/email';
+import { exportarSeAutomatico } from '../../_lib/bling-export';
 
 interface AsaasEvent {
   id?: string;
@@ -61,7 +62,7 @@ function tokenValido(recebido: string | null, esperado: string | undefined): boo
   return timingSafeEqual(recebido, esperado);
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const origem = new URL(request.url).origin;
   const esperado = env.ASAAS_WEBHOOK_TOKEN;
   if (!esperado) return json({ error: 'webhook nao configurado', code: 'not_configured' }, 503);
@@ -125,6 +126,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       await avisarVenda(env, { orderId: orderId, status: 'paid', origem });
       // Confirmacao para o comprador, no idioma que ele escolheu no site.
       await avisarComprador(env, orderId, origem);
+      // Onda C: cria contato + pedido no Bling sem segurar a resposta ao Asaas.
+      waitUntil(exportarSeAutomatico(env, orderId));
     } else {
       // Pagamento confirmado sem reserva valida: fica para o atelie decidir.
       // Nao ha estorno automatico.

@@ -22,7 +22,7 @@
  */
 
 import type { Env } from './env';
-import { blingFetch, lerDestino } from './bling';
+import { blingConfigurado, blingFetch, lerAutoExport, lerDestino } from './bling';
 import { getOrder, getPiece, setBlingContact, setBlingExport, type OrderRow } from './db';
 
 /** Nome do pais para o contato estrangeiro (a API pede o nome, nao o codigo). */
@@ -135,6 +135,27 @@ function montarContato(order: OrderRow) {
 /** Data (AAAA-MM-DD) do dia do pagamento. */
 function dataDoPedido(order: OrderRow): string {
   return new Date(order.created_at).toISOString().slice(0, 10);
+}
+
+/**
+ * Exporta sozinho quando o interruptor esta ligado (Onda C).
+ *
+ * Chamada pelo webhook de pagamento via `waitUntil`: a resposta ao gateway nao
+ * espera o Bling. Nunca lanca — o erro fica gravado em `bling_export_error` e
+ * o botao manual continua disponivel.
+ */
+export async function exportarSeAutomatico(env: Env, orderId: string): Promise<void> {
+  try {
+    if (!blingConfigurado(env)) return;
+    if (!(await lerAutoExport(env.DB))) return;
+    await exportarPedido(env, orderId);
+  } catch (erro) {
+    try {
+      await setBlingExport(env.DB, orderId, { erro: `exportacao automatica falhou: ${String(erro).slice(0, 200)}` });
+    } catch {
+      /* nada mais a fazer */
+    }
+  }
 }
 
 /**

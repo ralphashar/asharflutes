@@ -1266,6 +1266,7 @@ const PANEL_SCRIPT = `
       $('bling-redirect').textContent = 'No Bling, a URL de redirecionamento deve ser: ' + d.redirect_uri;
     }
     if ($('bling-conectar')) $('bling-conectar').textContent = d.conectado ? 'Reconectar ao Bling' : 'Conectar ao Bling';
+    if ($('bling-auto')) $('bling-auto').checked = Boolean(d.auto_export);
   }
 
   function preencherOpcoes(idLista, itens, rotulo) {
@@ -1313,7 +1314,8 @@ const PANEL_SCRIPT = `
       loja_id: $('bling-loja') ? $('bling-loja').value : '',
       stripe_cartao: $('bling-stripe') ? $('bling-stripe').value : '',
       asaas_pix: $('bling-pix') ? $('bling-pix').value : '',
-      asaas_cartao: $('bling-cartao') ? $('bling-cartao').value : ''
+      asaas_cartao: $('bling-cartao') ? $('bling-cartao').value : '',
+      auto_export: $('bling-auto') ? $('bling-auto').checked : false
     };
     var res = await api('/api/admin/bling/config', 'POST', corpo);
     if (!res.ok) { say('bling-msg', res.data.error || 'Falha ao salvar os ids.', 'error'); return; }
@@ -1502,6 +1504,12 @@ export function panelPage(): string {
     </div>
     <datalist id="bling-lojas"></datalist>
     <datalist id="bling-formas"></datalist>
+    <label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0">
+      <input id="bling-auto" type="checkbox" style="width:auto">
+      <span>Enviar o pedido ao Bling automaticamente quando o pagamento for confirmado</span>
+    </label>
+    <p class="muted">Ligado: o pedido entra no Bling em "Em aberto" assim que o pagamento cai — você confere e
+      fatura lá. Desligado: o envio é o botão "Enviar ao Bling" na lista de pedidos.</p>
     <div class="actions"><button id="bling-salvar" type="button">Salvar ids</button></div>
     <p class="msg" id="bling-msg"></p>
     <p class="muted">Os ids vêm do painel do Bling (loja/canal de venda e formas de pagamento). Sem eles o pedido

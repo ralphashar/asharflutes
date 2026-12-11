@@ -216,6 +216,21 @@ export async function gravarAuth(
     .run();
 }
 
+/**
+ * Interruptor da exportacao automatica (Onda C).
+ *
+ * Fica em `settings` (nao em secret) para o atelie poder **desligar sozinho**,
+ * sem deploy, se algo der errado numa venda real. Ausente = desligado: o
+ * comportamento padrao continua sendo o clique manual no painel.
+ */
+export async function lerAutoExport(db: D1Database): Promise<boolean> {
+  return (await getSetting(db, 'bling_export_auto', 'off')) === 'on';
+}
+
+export async function gravarAutoExport(db: D1Database, ligado: boolean): Promise<void> {
+  await setSetting(db, 'bling_export_auto', ligado ? 'on' : 'off');
+}
+
 /** Apaga a credencial (desconectar). */
 export async function apagarAuth(db: D1Database): Promise<void> {
   await db.prepare('DELETE FROM bling_auth WHERE id = 1').run();

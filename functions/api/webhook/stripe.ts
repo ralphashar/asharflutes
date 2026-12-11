@@ -30,6 +30,7 @@ import {
   releaseReservation,
   saveOrderCustomer,
 } from '../../_lib/db';
+import { exportarSeAutomatico } from '../../_lib/bling-export';
 import {
   extractCollectedData,
   mapSessionObject,
@@ -102,7 +103,7 @@ function metadata(session: StripeSession): { pieceId: string; orderId: string } 
   return { pieceId, orderId };
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const origem = new URL(request.url).origin;
   const secret = env.STRIPE_WEBHOOK_SECRET;
   if (!secret) {
@@ -146,7 +147,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   switch (tipo) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
-      await handleCompleted(env, event, origem);
+      await handleCompleted(env, event, origem, waitUntil);
       break;
     case 'checkout.session.expired':
       await handleExpired(env, event);
@@ -160,7 +161,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 };
 
 /** Pagamento confirmado: vende a peca ou deixa o pedido para conferencia. */
-async function handleCompleted(env: Env, event: StripeEvent, origem: string): Promise<void> {
+async function handleCompleted(
+  env: Env,
+  event: StripeEvent,
+  origem: string,
+  waitUntil: (promise: Promise<unknown>) => void,
+): Promise<void> {
   const session = await resolveSession(env, event);
   if (!session) return;
   if (session.payment_status && session.payment_status !== 'paid') return;
@@ -182,6 +188,9 @@ async function handleCompleted(env: Env, event: StripeEvent, origem: string): Pr
     await avisarVenda(env, { orderId: ids.orderId, status: 'paid', origem });
     // Confirmacao para o comprador, no idioma que ele escolheu no site.
     await avisarComprador(env, ids.orderId, origem);
+    // Onda C: cria contato + pedido no Bling sem segurar a resposta ao gateway.
+    // O interruptor (`bling_export_auto`) e' checado dentro da funcao.
+    waitUntil(exportarSeAutomatico(env, ids.orderId));
     return;
   }
 

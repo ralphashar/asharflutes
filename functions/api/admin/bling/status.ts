@@ -13,13 +13,13 @@
 import type { Env } from '../../../_lib/env';
 import { json } from '../../../_lib/env';
 import { requireAdmin } from '../../../_lib/admin-auth';
-import { blingConfigurado, lerAuth, lerDestino } from '../../../_lib/bling';
+import { blingConfigurado, lerAuth, lerAutoExport, lerDestino } from '../../../_lib/bling';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
-  const [auth, destino] = await Promise.all([lerAuth(env.DB), lerDestino(env.DB)]);
+  const [auth, destino, autoExport] = await Promise.all([lerAuth(env.DB), lerDestino(env.DB), lerAutoExport(env.DB)]);
   const origem = new URL(request.url).origin;
 
   return json({
@@ -31,5 +31,6 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     escopos: auth?.scope ?? null,
     redirect_uri: `${origem}/admin/bling/callback`,
     destino,
+    auto_export: autoExport,
   });
 };
