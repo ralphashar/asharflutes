@@ -287,34 +287,62 @@ export async function blingFetch(
 /* Configuracao de destino (loja e formas de pagamento)                       */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Ids da conta usados no pedido de venda.
+ *
+ * **Cartao do Stripe e cartao do Asaas sao formas diferentes no Bling** — o
+ * atelie controla cada adquirente separadamente no financeiro, e juntar as duas
+ * numa forma so estragaria a conciliacao. Por isso o mapa tem tres entradas
+ * (e nao "pix" e "cartao"):
+ *
+ *   stripe_cartao  -> vendas em USD/EUR (Stripe)
+ *   asaas_pix      -> vendas em BRL pagas por PIX
+ *   asaas_cartao   -> vendas em BRL pagas por cartao
+ *
+ * `lojaId` e' o canal de venda (`loja.id` do pedido). Fica nulo quando a conta
+ * nao tem canal proprio: o campo nao e' obrigatorio no schema do Bling.
+ */
 export interface BlingDestino {
   lojaId: number | null;
-  formaPix: number | null;
-  formaCartao: number | null;
+  stripeCartao: number | null;
+  asaasPix: number | null;
+  asaasCartao: number | null;
 }
 
-/**
- * Ids da conta usados no pedido. Ficam em `settings` porque sao configuracao,
- * nao segredo: o id da loja e o id da forma de pagamento na conta do atelie.
- */
+const CHAVES_DESTINO = {
+  lojaId: 'bling_loja_id',
+  stripeCartao: 'bling_forma_stripe_cartao',
+  asaasPix: 'bling_forma_asaas_pix',
+  asaasCartao: 'bling_forma_asaas_cartao',
+} as const;
+
+function idDaLinha(valor: string): number | null {
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
+}
+
+/** Le os ids guardados (todos nulos enquanto o atelie nao preenche). */
 export async function lerDestino(db: D1Database): Promise<BlingDestino> {
-  const [loja, pix, cartao] = await Promise.all([
-    getSetting(db, 'bling_loja_id', ''),
-    getSetting(db, 'bling_forma_pix', ''),
-    getSetting(db, 'bling_forma_cartao', ''),
+  const [loja, stripe, pix, cartao] = await Promise.all([
+    getSetting(db, CHAVES_DESTINO.lojaId, ''),
+    getSetting(db, CHAVES_DESTINO.stripeCartao, ''),
+    getSetting(db, CHAVES_DESTINO.asaasPix, ''),
+    getSetting(db, CHAVES_DESTINO.asaasCartao, ''),
   ]);
-  const numero = (v: string): number | null => {
-    const n = Number(v);
-    return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
+  return {
+    lojaId: idDaLinha(loja),
+    stripeCartao: idDaLinha(stripe),
+    asaasPix: idDaLinha(pix),
+    asaasCartao: idDaLinha(cartao),
   };
-  return { lojaId: numero(loja), formaPix: numero(pix), formaCartao: numero(cartao) };
 }
 
 export async function gravarDestino(db: D1Database, destino: BlingDestino): Promise<void> {
   const texto = (v: number | null): string => (v && v > 0 ? String(Math.trunc(v)) : '');
   await Promise.all([
-    setSetting(db, 'bling_loja_id', texto(destino.lojaId)),
-    setSetting(db, 'bling_forma_pix', texto(destino.formaPix)),
-    setSetting(db, 'bling_forma_cartao', texto(destino.formaCartao)),
+    setSetting(db, CHAVES_DESTINO.lojaId, texto(destino.lojaId)),
+    setSetting(db, CHAVES_DESTINO.stripeCartao, texto(destino.stripeCartao)),
+    setSetting(db, CHAVES_DESTINO.asaasPix, texto(destino.asaasPix)),
+    setSetting(db, CHAVES_DESTINO.asaasCartao, texto(destino.asaasCartao)),
   ]);
 }

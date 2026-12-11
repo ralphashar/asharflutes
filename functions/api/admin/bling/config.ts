@@ -2,11 +2,12 @@
  * POST /api/admin/bling/config — Onda 4.1 (2026-12-11).
  *
  * Guarda os ids da conta que o pedido de venda usa: a **loja/canal** e as
- * **formas de pagamento** de PIX e cartão. Sao ids do Bling, informados pelo
- * atelie — nada de valor fixo no codigo.
+ * **três formas de pagamento** — cartão do Stripe, PIX do Asaas e cartão do
+ * Asaas. São adquirentes diferentes e o Bling as controla separadamente;
+ * juntar duas numa forma só estragaria a conciliação financeira.
  *
- * Vazio e' valido (limpa o campo): assim o atelie pode desfazer um id errado.
- * Zero e negativo sao recusados, porque id de recurso no Bling comeca em 1.
+ * Vazio é válido (limpa o campo): assim o ateliê pode desfazer um id errado.
+ * Zero e negativo são recusados, porque id de recurso no Bling começa em 1.
  */
 
 import type { Env } from '../../../_lib/env';
@@ -22,29 +23,30 @@ function idOuNull(valor: unknown): number | null | undefined {
   return Math.trunc(numero);
 }
 
+const CAMPOS: Array<{ chave: keyof BlingDestino; nome: string }> = [
+  { chave: 'lojaId', nome: 'loja_id' },
+  { chave: 'stripeCartao', nome: 'stripe_cartao' },
+  { chave: 'asaasPix', nome: 'asaas_pix' },
+  { chave: 'asaasCartao', nome: 'asaas_cartao' },
+];
+
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
-  const corpo = await readJson<{ loja_id?: unknown; forma_pix?: unknown; forma_cartao?: unknown }>(request);
+  const corpo = await readJson<Record<string, unknown>>(request);
   if (!corpo) return json({ error: 'corpo invalido' }, 400);
 
-  const atual = await lerDestino(env.DB);
-  const proximo: BlingDestino = { ...atual };
+  const proximo: BlingDestino = { ...(await lerDestino(env.DB)) };
 
-  const loja = idOuNull(corpo.loja_id);
-  const pix = idOuNull(corpo.forma_pix);
-  const cartao = idOuNull(corpo.forma_cartao);
-
-  if (loja === undefined) return json({ error: 'loja_id invalido: use um numero inteiro positivo' }, 400);
-  if (pix === undefined) return json({ error: 'forma_pix invalida: use um numero inteiro positivo' }, 400);
-  if (cartao === undefined) {
-    return json({ error: 'forma_cartao invalida: use um numero inteiro positivo' }, 400);
+  for (const campo of CAMPOS) {
+    if (!(campo.nome in corpo)) continue;
+    const valor = idOuNull(corpo[campo.nome]);
+    if (valor === undefined) {
+      return json({ error: `${campo.nome} invalido: use um numero inteiro positivo` }, 400);
+    }
+    proximo[campo.chave] = valor;
   }
-
-  if (corpo.loja_id !== undefined) proximo.lojaId = loja;
-  if (corpo.forma_pix !== undefined) proximo.formaPix = pix;
-  if (corpo.forma_cartao !== undefined) proximo.formaCartao = cartao;
 
   await gravarDestino(env.DB, proximo);
   return json({ destino: proximo });

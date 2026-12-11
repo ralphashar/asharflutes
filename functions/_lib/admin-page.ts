@@ -1157,19 +1157,61 @@ const PANEL_SCRIPT = `
     }
     var destino = d.destino || {};
     if ($('bling-loja')) $('bling-loja').value = destino.lojaId || '';
-    if ($('bling-pix')) $('bling-pix').value = destino.formaPix || '';
-    if ($('bling-cartao')) $('bling-cartao').value = destino.formaCartao || '';
+    if ($('bling-stripe')) $('bling-stripe').value = destino.stripeCartao || '';
+    if ($('bling-pix')) $('bling-pix').value = destino.asaasPix || '';
+    if ($('bling-cartao')) $('bling-cartao').value = destino.asaasCartao || '';
     if ($('bling-redirect') && d.redirect_uri) {
       $('bling-redirect').textContent = 'No Bling, a URL de redirecionamento deve ser: ' + d.redirect_uri;
     }
     if ($('bling-conectar')) $('bling-conectar').textContent = d.conectado ? 'Reconectar ao Bling' : 'Conectar ao Bling';
   }
 
+  function preencherOpcoes(idLista, itens, rotulo) {
+    var lista = $(idLista);
+    if (!lista) return;
+    while (lista.firstChild) lista.removeChild(lista.firstChild);
+    (itens || []).forEach(function (item) {
+      var op = document.createElement('option');
+      op.value = String(item.id);
+      op.label = rotulo(item);
+      lista.appendChild(op);
+    });
+  }
+
+  async function carregarListasBling() {
+    say('bling-msg', 'Consultando o Bling…');
+    var formas = await api('/api/admin/bling/formas-pagamento', 'GET');
+    if (formas.ok) {
+      preencherOpcoes('bling-formas', (formas.data || {}).formas, function (f) {
+        return f.descricao + (f.tipoPagamento ? ' (tipo ' + f.tipoPagamento + ')' : '') + (f.ativa ? '' : ' — inativa');
+      });
+    }
+    var canais = await api('/api/admin/bling/canais-venda', 'GET');
+    if (canais.ok) {
+      preencherOpcoes('bling-lojas', (canais.data || {}).canais, function (c) {
+        return c.descricao + (c.habilitado ? '' : ' — desabilitado');
+      });
+    }
+    var totalFormas = formas.ok ? ((formas.data || {}).formas || []).length : 0;
+    if (!formas.ok && !canais.ok) {
+      say('bling-msg', 'Não foi possível consultar o Bling agora. Tente de novo.', 'error');
+      return;
+    }
+    var texto = totalFormas + ' forma(s) de pagamento carregadas.';
+    if (!canais.ok) {
+      texto += ' O aplicativo não tem o escopo de canais de venda — deixe a loja em branco (o campo não é obrigatório no pedido).';
+    } else {
+      texto += ' ' + ((canais.data || {}).canais || []).length + ' canal(is) de venda carregados.';
+    }
+    say('bling-msg', texto, canais.ok ? 'ok' : 'error');
+  }
+
   async function saveBling() {
     var corpo = {
       loja_id: $('bling-loja') ? $('bling-loja').value : '',
-      forma_pix: $('bling-pix') ? $('bling-pix').value : '',
-      forma_cartao: $('bling-cartao') ? $('bling-cartao').value : ''
+      stripe_cartao: $('bling-stripe') ? $('bling-stripe').value : '',
+      asaas_pix: $('bling-pix') ? $('bling-pix').value : '',
+      asaas_cartao: $('bling-cartao') ? $('bling-cartao').value : ''
     };
     var res = await api('/api/admin/bling/config', 'POST', corpo);
     if (!res.ok) { say('bling-msg', res.data.error || 'Falha ao salvar os ids.', 'error'); return; }
@@ -1204,6 +1246,7 @@ const PANEL_SCRIPT = `
   aoEvento('remover-video', 'click', removerVideo);
   aoEvento('remover-foto', 'click', removerFoto);
   aoEvento('foto', 'click', uploadFoto);
+  aoEvento('bling-carregar', 'click', carregarListasBling);
   aoEvento('bling-salvar', 'click', saveBling);
   aoEvento('bling-desconectar', 'click', desconectarBling);
   $('save-spread').addEventListener('click', saveSpread);
@@ -1340,17 +1383,23 @@ export function panelPage(): string {
       <button id="bling-desconectar" type="button">Desconectar</button>
     </div>
     <p class="muted" id="bling-redirect"></p>
+    <div class="actions"><button id="bling-carregar" type="button">Carregar do Bling</button></div>
     <div class="row">
-      <label>ID da loja/canal
-        <input id="bling-loja" type="number" min="1" step="1" placeholder="no Bling">
+      <label>Loja/canal
+        <input id="bling-loja" type="number" min="1" step="1" list="bling-lojas" placeholder="id no Bling">
       </label>
-      <label>Forma de pagamento — PIX
-        <input id="bling-pix" type="number" min="1" step="1" placeholder="id no Bling">
+      <label>Cartão — Stripe
+        <input id="bling-stripe" type="number" min="1" step="1" list="bling-formas" placeholder="id no Bling">
       </label>
-      <label>Forma de pagamento — cartão
-        <input id="bling-cartao" type="number" min="1" step="1" placeholder="id no Bling">
+      <label>PIX — Asaas
+        <input id="bling-pix" type="number" min="1" step="1" list="bling-formas" placeholder="id no Bling">
+      </label>
+      <label>Cartão — Asaas
+        <input id="bling-cartao" type="number" min="1" step="1" list="bling-formas" placeholder="id no Bling">
       </label>
     </div>
+    <datalist id="bling-lojas"></datalist>
+    <datalist id="bling-formas"></datalist>
     <div class="actions"><button id="bling-salvar" type="button">Salvar ids</button></div>
     <p class="msg" id="bling-msg"></p>
     <p class="muted">Os ids vêm do painel do Bling (loja/canal de venda e formas de pagamento). Sem eles o pedido
