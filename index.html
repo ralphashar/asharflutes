@@ -421,8 +421,8 @@
           <div class="text-[11px] text-brand-light/90 uppercase tracking-widest mt-1.5 font-medium" data-i18n="stat_bamboo">Handcrafted</div>
         </div>
         <div class="bg-black/60 backdrop-blur-md p-6 rounded-2xl border border-white/10 hover:border-brand-gold/40 transition-colors">
-          <div class="font-serif text-3xl text-brand-gold font-bold">4-7 Days</div>
-          <div class="text-[11px] text-brand-light/90 uppercase tracking-widest mt-1.5 font-medium" data-i18n="stat_delivery">Express Flight</div>
+          <div class="font-serif text-3xl text-brand-gold font-bold" data-i18n="stat_delivery_days">4–15 Days</div>
+          <div class="text-[11px] text-brand-light/90 uppercase tracking-widest mt-1.5 font-medium" data-i18n="stat_delivery">Free Express Shipping</div>
         </div>
         <div class="bg-black/60 backdrop-blur-md p-6 rounded-2xl border border-white/10 hover:border-brand-gold/40 transition-colors">
           <div class="font-serif text-3xl text-brand-gold font-bold">Unique</div>
@@ -453,7 +453,7 @@
           </div>
           <h4 class="font-serif text-base text-brand-light font-medium" data-i18n="ship_card1_title">Free Express Shipping</h4>
           <p class="text-xs text-brand-muted mt-2 leading-relaxed" data-i18n="ship_card1_desc">
-            Complimentary priority delivery included: Sedex within Brazil, and EMS International, FedEx or DHL Express worldwide (full tracking and signature required upon delivery, 4–7 business days).
+            Complimentary priority delivery included: Sedex within Brazil, and EMS International, FedEx or DHL Express worldwide (full tracking and signature required upon delivery, 4–15 business days).
           </p>
           <p class="text-xs text-brand-gold/90 mt-3 pt-3 border-t border-brand-border/60" data-i18n="ship_card1_other">
             For other regions (Asia, Oceania, Africa), please contact us for a custom shipping quote prior to ordering.
@@ -685,17 +685,13 @@
       });
     }
 
-    function setCurrency(cur) {
-      if (cur === 'BRL' && !moedaBrasilDisponivel()) {
-        showNotice(translations[currentLang].brl_only_pt || 'A compra em reais é só para o Brasil.');
-        return;
-      }
-      currentCurrency = cur;
+    /** Pinta o botão da moeda ativa (desktop e mobile). */
+    function pintarBotoesMoeda(cur) {
       ['USD', 'EUR', 'BRL'].forEach(c => {
         const btnDesktop = document.getElementById(`cur-${c}`);
         const btnMobile = document.getElementById(`mcur-${c}`);
         const isCur = (c === cur);
-        
+
         if (btnDesktop) {
           btnDesktop.className = isCur 
             ? "px-1.5 py-0.5 rounded text-brand-gold font-bold transition" 
@@ -707,9 +703,22 @@
             : "px-2 py-0.5 rounded text-brand-muted";
         }
       });
+    }
+
+    function setCurrency(cur, salvar) {
+      if (cur === 'BRL' && !moedaBrasilDisponivel()) {
+        showNotice(translations[currentLang].brl_only_pt || 'A compra em reais é só para o Brasil.');
+        return;
+      }
+      currentCurrency = cur;
+      pintarBotoesMoeda(cur);
 
       updateMobilePill();
       renderCards();
+
+      // Clique do comprador persiste em cookie; a inicialização chama com
+      // `false` para nao gravar a sugestao automatica como se fosse escolha.
+      if (salvar !== false) gravarCookiePreferencia(currentLang, currentCurrency);
     }
 
     // Preço exibido = preço devolvido pela Function (em centavos), sem cálculo local.
@@ -832,13 +841,6 @@
 
     const IDIOMAS_SITE = ['en', 'pt', 'fr', 'es', 'it'];
 
-    /** O idioma vem do caminho: /pt, /fr… (a raiz é a vitrine em inglês). */
-    function idiomaDoCaminho() {
-      const partes = window.location.pathname.split('/').filter(Boolean);
-      if (partes.length && IDIOMAS_SITE.indexOf(partes[0]) >= 0) return partes[0];
-      return 'en';
-    }
-
     /** Canonical, hreflang e descrições seguem o idioma escolhido. */
     function aplicarSeo() {
       const lang = currentLang;
@@ -910,13 +912,14 @@
         maker_title: "No two pieces of bamboo are identical. Neither are their voices.",
         maker_p: "<p>Every instrument is born from a silent dialogue and a deep co-creation with nature. I do not invent the sound: it already rests within the bamboo, shaped by the sun, rain, and seasons of the forest. My craft is simply to listen, refine with care, and open the pathways of the breath so the living voice of the wood may emerge.</p><p>Over a decade of dedicated research and acoustic craftsmanship in my Brazilian atelier. When a flute, among so many, singularly stands out in tone, presence, and resonance, it receives my personal signature and enters this Vault.</p>",
         stat_bamboo: "Handcrafted",
-        stat_delivery: "Express Flight",
+        stat_delivery_days: "4–15 Days",
+        stat_delivery: "Free Express Shipping",
         stat_pieces: "Numbered Pieces",
         ship_label: "Global Reach",
         ship_title: "Worldwide Express & Customs Terms",
         ship_subtitle: "Direct from our studio in Brazil to your hands, with full insurance and tracking.",
         ship_card1_title: "Free Express Shipping",
-        ship_card1_desc: "Complimentary priority delivery included: Sedex within Brazil, and EMS International, FedEx or DHL Express worldwide (full tracking and signature required upon delivery, 4–7 business days).",
+        ship_card1_desc: "Complimentary priority delivery included: Sedex within Brazil, and EMS International, FedEx or DHL Express worldwide (full tracking and signature required upon delivery, 4–15 business days).",
         ship_card1_other: "For other regions (Asia, Oceania, Africa, Middle East), please contact us for a custom shipping quote prior to ordering.",
         btn_quote_email: "Quote via Email",
         ship_card2_title: "Destination Customs & Duties (DDU)",
@@ -972,13 +975,14 @@
         maker_title: "Deux bambous ne sont jamais identiques. Leurs voix non plus.",
         maker_p: "<p>Chaque instrument naît d'un dialogue silencieux et d'une profonde co-création avec la nature. Je n'invente pas le son : il repose déjà au cœur du bambou, façonné par le soleil, la pluie et le souffle de la forêt. Mon rôle d'artisan est simplement d'écouter, d'épurer la matière et d'ouvrir les passages du souffle pour que l'âme vivante du bois trouve sa voix.</p><p>Plus de 10 ans de recherche et de perfectionnement dédiés à chaque instrument dans mon atelier au Brésil. Lorsqu'une flûte, parmi tant d'autres, se distingue particulièrement par son timbre et sa résonance, elle reçoit ma signature personnelle et rejoint ce Temple.</p>",
         stat_bamboo: "Fait Main",
-        stat_delivery: "Vol Express",
+        stat_delivery_days: "4–15 jours",
+        stat_delivery: "Livraison express offerte",
         stat_pieces: "Pièces Numérotées",
         ship_label: "Portée Mondiale",
         ship_title: "Livraison Express & Conditions Douanières",
         ship_subtitle: "Directement de notre atelier au Brésil entre vos mains, avec assurance complète et suivi.",
         ship_card1_title: "Livraison Express Gratuite",
-        ship_card1_desc: "Livraison prioritaire offerte : Sedex au Brésil, et EMS International, FedEx ou DHL Express dans le monde entier (suivi complet et signature, 4 à 7 jours ouvrés).",
+        ship_card1_desc: "Livraison prioritaire offerte : Sedex au Brésil, et EMS International, FedEx ou DHL Express dans le monde entier (suivi complet et signature, 4 à 15 jours ouvrés).",
         ship_card1_other: "Pour les autres régions (Asie, Océanie, Afrique), veuillez nous contacter pour un devis d'expédition préalable.",
         btn_quote_email: "Devis par E-mail",
         ship_card2_title: "Frais de Douane à l'Arrivée (DDU)",
@@ -1034,13 +1038,14 @@
         maker_title: "No hay dos piezas de bambú iguales. Tampoco sus melodías.",
         maker_p: "<p>Cada instrumento nace de un diálogo silencioso y una profunda cocreación con la naturaleza. No invento el sonido: ya descansa en el interior del bambú, moldeado por el sol, las lluvias y el aliento del bosque. Mi labor como artesano es escuchar, despojar lo superfluo y abrir los portales del aliento para que el espíritu vivo de la madera encuentre su voz.</p><p>Más de 10 años dedicados a la investigación y perfeccionamiento de cada instrumento en mi taller en Brasil. Cuando una flauta, entre tantas, se destaca particularmente en timbre y resonancia, recibe mi firma personal y queda registrada en el Acervo.</p>",
         stat_bamboo: "Hecho a Mano",
-        stat_delivery: "Vuelo Express",
+        stat_delivery_days: "4–15 días",
+        stat_delivery: "Envío expresso gratis",
         stat_pieces: "Piezas Numeradas",
         ship_label: "Alcance Global",
         ship_title: "Envío Internacional y Términos de Aduana",
         ship_subtitle: "Directo de nuestro ateliê en Brasil a sus manos, con seguro y seguimiento completo.",
         ship_card1_title: "Envío Express Gratuito",
-        ship_card1_desc: "Envío prioritario de cortesía incluido: Sedex en Brasil, y EMS Internacional, FedEx o DHL Express a todo el mundo (seguimiento completo y firma, 4 a 7 días hábiles).",
+        ship_card1_desc: "Envío prioritario de cortesía incluido: Sedex en Brasil, y EMS Internacional, FedEx o DHL Express a todo el mundo (seguimiento completo y firma, 4 a 15 días hábiles).",
         ship_card1_other: "Para otras regiones (Asia, Oceanía, África), contáctenos para una cotización previa de envío.",
         btn_quote_email: "Cotizar por E-mail",
         ship_card2_title: "Aduanas e Impuestos en Destino (DDU)",
@@ -1096,13 +1101,14 @@
         maker_title: "Non esistono due bambù identici. Nemmeno i loro suoni.",
         maker_p: "<p>Ogni strumento nasce da un dialogo silenzioso e da una profonda co-creazione con la natura. Non invento il suono: esso riposa già all'interno del bambù, plasmato dal sole, dalla pioggia e dal respiro della foresta. Il mio compito di artigiano è ascoltare, togliere il superfluo e aprire i passaggi del fiato affinché l'anima viva del legno trovi la sua voce.</p><p>Oltre 10 anni dedicati alla ricerca e al perfezionamento di ogni strumento nel mio laboratorio in Brasile. Quando un flauto, tra tanti, si distingue in modo speciale per timbro e risonanza, riceve la mia firma ed entra nell'Archivio.</p>",
         stat_bamboo: "Fatto a Mano",
-        stat_delivery: "Volo Express",
+        stat_delivery_days: "4–15 giorni",
+        stat_delivery: "Spedizione espressa gratuita",
         stat_pieces: "Pezzi Numerati",
         ship_label: "Spedizione Globale",
         ship_title: "Consegna nel Mondo & Condizioni Doganali",
         ship_subtitle: "Dal nostro studio in Brasile direttamente alle tue mani, con assicurazione e tracciamento.",
         ship_card1_title: "Spedizione Express Gratuita",
-        ship_card1_desc: "Spedizione prioritaria omaggio inclusa: Sedex in Brasile, ed EMS Internazionale, FedEx o DHL Express nel mondo (tracciamento completo e firma, 4–7 giorni lavorativi).",
+        ship_card1_desc: "Spedizione prioritaria omaggio inclusa: Sedex in Brasile, ed EMS Internazionale, FedEx o DHL Express nel mondo (tracciamento completo e firma, 4–15 giorni lavorativi).",
         ship_card1_other: "Per altre regiões (Asia, Oceania, Africa), contattaci per un preventivo personalizzato di spedizione.",
         btn_quote_email: "Preventivo via Email",
         ship_card2_title: "Dazi Doganali all'Arrivo (DDU)",
@@ -1158,13 +1164,14 @@
         maker_title: "Não existem dois bambus iguais. Nem suas melodias.",
         maker_p: "<p>Cada instrumento nasce de um diálogo silencioso e de uma profunda cocriação com a natureza. Não invento o som: ele já repousa no interior do bambu, moldado pelo sol, pelas chuvas e pelo sopro da floresta. Meu papel como artesão é escutar, retirar os excessos com calma e abrir os caminhos do ar para que a essência viva da matéria ganhe voz no mundo.</p><p>São mais de 10 anos dedicados em pesquisa e melhorias para refinar cada instrumento em meu ateliê no Brasil. Quando uma flauta entre tantas se destaca particularmente em timbre e ressonância, recebe minha assinatura pessoal e é catalogada no Acervo.</p>",
         stat_bamboo: "Feito à Mão",
-        stat_delivery: "Envio Expresso",
+        stat_delivery_days: "4–15 dias",
+        stat_delivery: "Frete expresso grátis",
         stat_pieces: "Peças Numeradas",
         ship_label: "Envio Internacional",
         ship_title: "Envio Expresso e Normas Aduaneiras",
         ship_subtitle: "Direto de nosso ateliê no Brasil até você, com seguro total e rastreamento de ponta a ponta.",
         ship_card1_title: "Frete Expresso Gratuito",
-        ship_card1_desc: "Envio prioritário cortesia incluso: Sedex no Brasil, e EMS Internacional, FedEx ou DHL Express para o mundo todo (rastreamento de ponta a ponta e entrega sob assinatura, 4 a 7 dias úteis).",
+        ship_card1_desc: "Envio prioritário cortesia incluso: Sedex no Brasil, e EMS Internacional, FedEx ou DHL Express para o mundo todo (rastreamento de ponta a ponta e entrega sob assinatura, 4 a 15 dias úteis).",
         ship_card1_other: "Para outras regiões (Ásia, Oceania, África, Oriente Médio), solicite uma cotação prévia de frete antes de realizar o pedido.",
         btn_quote_email: "Cotar por E-mail",
         ship_card2_title: "Impostos Aduaneiros no Destino (DDU)",
@@ -1363,27 +1370,25 @@
     }
 
     // 7. TROCA DE IDIOMA
-    function setLanguage(lang) {
+    function setLanguage(lang, salvar) {
       currentLang = lang;
-      // Sai do BRL se o comprador mudou para um idioma que nao e o brasileiro:
-      // a moeda em reais so faz sentido na compra nacional.
-      if (currentCurrency === 'BRL' && !moedaBrasilDisponivel()) {
-        currentCurrency = 'USD';
-        ['USD', 'EUR', 'BRL'].forEach(c => {
-          const btnDesktop = document.getElementById(`cur-${c}`);
-          const btnMobile = document.getElementById(`mcur-${c}`);
-          const isCur = (c === 'USD');
-          if (btnDesktop) {
-            btnDesktop.className = isCur
-              ? "px-1.5 py-0.5 rounded text-brand-gold font-bold transition"
-              : "px-1.5 py-0.5 rounded text-brand-muted hover:text-brand-light transition";
-          }
-          if (btnMobile) {
-            btnMobile.className = isCur
-              ? "px-2 py-0.5 rounded text-brand-gold font-bold"
-              : "px-2 py-0.5 rounded text-brand-muted";
-          }
-        });
+      // O `lang` do <html> e' o que o navegador usa para decidir se oferece
+      // traducao automatica (e o que leitores de tela anunciam). Sem isso a
+      // pagina em portugues continuava declarada como ingles.
+      document.documentElement.lang = lang;
+      // Clique no seletor de idioma ajusta a moeda: sair do portugues nao pode
+      // manter reais, e entrar no portugues traz o BRL quando o pais e' o
+      // Brasil. Na inicializacao (`salvar === false`) a moeda ja vem resolvida
+      // pelo cookie ou pelo pais, e esta regra nao interfere.
+      if (salvar !== false) {
+        const moedaSugerida = moedaParaIdioma(lang);
+        if (currentCurrency === 'BRL' && !moedaBrasilDisponivel()) {
+          currentCurrency = moedaSugerida;
+          pintarBotoesMoeda(currentCurrency);
+        } else if (currentCurrency === 'USD' && moedaSugerida === 'BRL') {
+          currentCurrency = 'BRL';
+          pintarBotoesMoeda(currentCurrency);
+        }
       }
       atualizarMoedaBrasil();
       atualizarUrlDoIdioma(lang);
@@ -1416,6 +1421,10 @@
       });
 
       renderCards();
+
+      // Clique do comprador persiste em cookie; a inicialização chama com
+      // `false` para nao gravar a sugestao automatica como se fosse escolha.
+      if (salvar !== false) gravarCookiePreferencia(currentLang, currentCurrency);
     }
 
     // 8. FILTROS
@@ -1567,9 +1576,104 @@
       if (e.target.id === 'video-modal') closeVideoModal();
     });
 
-    // Inicialização
-    setLanguage(idiomaDoCaminho());
-    loadCatalog();
+    // 10. IDIOMA E MOEDA DA PRIMEIRA VISITA (Onda 2.10)
+    //
+    // Prioridade: idioma da URL > cookie de escolha manual > pais da Cloudflare
+    // > ingles com dolar. A moeda segue a mesma ordem; o BRL nunca aparece fora
+    // do portugues. A escolha manual vale por um ano e vence a deteccao por IP
+    // nas proximas visitas.
+    const COOKIE_PREFERENCIA = 'ashar_pref';
+    let paisDetectado = null;
+    let moedaDetectada = 'USD';
+
+    function lerCookie(nome) {
+      const itens = String(document.cookie || '').split(';');
+      for (let i = 0; i < itens.length; i++) {
+        const item = itens[i].trim();
+        if (item.indexOf(nome + '=') === 0) {
+          try { return decodeURIComponent(item.slice(nome.length + 1)); } catch (e) { return null; }
+        }
+      }
+      return null;
+    }
+
+    function gravarCookiePreferencia(lang, cur) {
+      const seguro = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = COOKIE_PREFERENCIA + '=' + encodeURIComponent(lang + '|' + cur) +
+        '; Path=/; Max-Age=31536000; SameSite=Lax' + seguro;
+    }
+
+    function lerPreferenciaSalva() {
+      const bruto = lerCookie(COOKIE_PREFERENCIA);
+      if (!bruto) return null;
+      const partes = bruto.split('|');
+      if (partes.length !== 2) return null;
+      const lang = partes[0].trim();
+      const cur = partes[1].trim().toUpperCase();
+      if (IDIOMAS_SITE.indexOf(lang) < 0) return null;
+      if (['USD', 'EUR', 'BRL'].indexOf(cur) < 0) return null;
+      return { lang: lang, cur: cur };
+    }
+
+    /** Idioma que ja veio escrito na URL (null quando o visitante caiu na raiz). */
+    function idiomaExplicitoNaUrl() {
+      const partes = window.location.pathname.split('/').filter(Boolean);
+      return (partes.length && IDIOMAS_SITE.indexOf(partes[0]) >= 0) ? partes[0] : null;
+    }
+
+    /** Moeda que faz sentido para o idioma, dado o pais detectado. */
+    function moedaParaIdioma(lang) {
+      if (lang === 'pt') {
+        if (moedaDetectada === 'EUR') return 'EUR';
+        if (!paisDetectado || paisDetectado === 'BR') return 'BRL';
+        return 'USD';
+      }
+      return moedaDetectada === 'EUR' ? 'EUR' : 'USD';
+    }
+
+    async function buscarGeo() {
+      try {
+        const res = await fetch('/api/geo', { headers: { accept: 'application/json' } });
+        if (!res.ok) return null;
+        const dados = await res.json();
+        if (!dados || !dados.lang || !dados.currency) return null;
+        return dados;
+      } catch (erro) {
+        return null;
+      }
+    }
+
+    async function iniciarSite() {
+      const idiomaUrl = idiomaExplicitoNaUrl();
+      const preferencia = lerPreferenciaSalva();
+      let lang = idiomaUrl || (preferencia ? preferencia.lang : null);
+      let cur = preferencia ? preferencia.cur : null;
+      let origem = idiomaUrl ? 'url' : (preferencia ? 'cookie' : null);
+
+      const geo = await buscarGeo();
+      if (geo) {
+        paisDetectado = geo.country || null;
+        moedaDetectada = geo.currency;
+        if (!lang) { lang = geo.lang; origem = 'pais'; }
+        if (!cur) cur = geo.currency;
+      }
+
+      lang = lang || 'en';
+      cur = cur || moedaParaIdioma(lang);
+      if (cur === 'BRL' && lang !== 'pt') cur = moedaParaIdioma(lang);
+
+      // Diagnostico: quando o idioma nao for o esperado, esta linha (Console do
+      // DevTools) diz se veio da URL, do cookie, do pais ou do padrao.
+      console.info('[idioma] origem=' + (origem || 'padrao') +
+        ' pais=' + (paisDetectado || 'desconhecido') +
+        ' idioma=' + lang + ' moeda=' + cur);
+
+      setLanguage(lang, false);
+      setCurrency(cur, false);
+      loadCatalog();
+    }
+
+    iniciarSite();
   </script>
 
 </body>
