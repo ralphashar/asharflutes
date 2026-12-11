@@ -66,6 +66,10 @@ const STYLE = `
   button:disabled { opacity: .5; cursor: progress; }
   .row { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  /* Campo curto com o botao ao lado, na mesma linha (bloco Cambio). O label
+     fica no tamanho do proprio texto, para nao quebrar em duas linhas. */
+  .campo-acao { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
+  .campo-acao label { flex: 0 0 auto; margin-bottom: 0; }
   .msg { font-size: .82rem; color: var(--texto-suave); min-height: 1.2rem; margin: .5rem 0 0; }
   .msg.error { color: var(--erro); }
   .msg.ok { color: var(--ok); }
@@ -1540,12 +1544,12 @@ export function panelPage(): string {
   <section data-bloco="cambio">
     <div class="borda" title="Arraste a borda para ajustar a largura"></div>
     <h2>Câmbio</h2>
-    <div class="row">
+    <div class="campo-acao">
       <label>Spread sobre o câmbio (%)
         <input id="spread" type="number" step="0.01" min="0" max="50">
       </label>
+      <button id="save-spread" type="button">Salvar spread</button>
     </div>
-    <div class="actions"><button id="save-spread" type="button">Salvar spread</button></div>
     <p class="msg" id="spread-msg"></p>
     <p class="muted">O câmbio é fixado uma vez por dia (UTC) e vale para a vitrine e para o checkout.
       O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
