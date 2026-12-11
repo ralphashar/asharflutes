@@ -18,7 +18,7 @@
  */
 
 import type { Env } from '../_lib/env';
-import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece } from '../_lib/db';
+import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece, setOrderDocument } from '../_lib/db';
 import { createCheckoutSession, createCustomer, isValidCpfCnpj } from '../_lib/asaas';
 import { normalizeLang } from '../_lib/lang';
 import { SITE_BASE_CSS, SITE_HEADER_HTML, SITE_HEAD } from '../_lib/site-style';
@@ -332,6 +332,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     pieceId: piece.id,
     currency: 'brl',
     amount: piece.price_brl,
+    // Venda nacional: o valor cobrado ja e' o preco base (BRL nao tem spread).
+    amountBaseBrl: piece.price_brl,
     gateway: 'asaas',
     expiresAt,
     now: Date.now(),
@@ -383,6 +385,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   )
     .bind(orderId, checkout.checkout.id, checkout.checkout.link, checkout.checkout.semRetorno ? 'sem' : 'auto')
     .run();
+  // O CPF/CNPJ e' do contato do Bling (e da nota): fica no pedido, nao so no Asaas.
+  await setOrderDocument(env.DB, orderId, campos.cpfCnpj);
+
   await env.DB.prepare(
     'UPDATE orders SET customer_email = ?2, customer_name = ?3, customer_phone = ?4, shipping_address = ?5 WHERE id = ?1',
   )

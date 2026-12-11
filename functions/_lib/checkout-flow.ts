@@ -75,6 +75,9 @@ export async function iniciarCheckoutStripe(
     expiresAt,
     now,
     lang,
+    // O preco base em BRL do dia da venda, sem o spread: e' esse valor que o
+    // pedido no Bling deve carregar (o cambio muda e nao se recalcula depois).
+    amountBaseBrl: prices.brl,
   });
 
   let session;

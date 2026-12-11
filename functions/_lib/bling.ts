@@ -109,10 +109,37 @@ export function mensagemDeErro(dados: unknown, status: number): string {
   }
   if (typeof erro === 'string' && erro) return erro;
   if (erro && typeof erro === 'object') {
-    const obj = erro as { description?: unknown; message?: unknown; type?: unknown };
+    const obj = erro as {
+      description?: unknown;
+      message?: unknown;
+      type?: unknown;
+      fields?: Array<{ name?: unknown; description?: unknown; message?: unknown; msg?: unknown; element?: unknown; code?: unknown }>;
+    };
+    let base = '';
     for (const campo of [obj.description, obj.message, obj.type]) {
-      if (typeof campo === 'string' && campo) return campo;
+      if (typeof campo === 'string' && campo) {
+        base = campo;
+        break;
+      }
     }
+    // Detalhe por campo: e' o que explica um "problemas em sua validacao".
+    if (Array.isArray(obj.fields) && obj.fields.length) {
+      const partes = obj.fields
+        .slice(0, 6)
+        .map((f) => {
+          // O Bling usa `element` + `msg` (ex.: itens / "Codigo ... ja existem").
+          const nome =
+            (typeof f?.element === 'string' && f.element) ||
+            (typeof f?.name === 'string' && f.name) ||
+            '?';
+          const motivo =
+            [f?.msg, f?.description, f?.message].find((v) => typeof v === 'string' && v) ?? '';
+          return motivo ? `${nome}: ${motivo}` : String(nome);
+        });
+      const detalhe = partes.join('; ');
+      base = base ? `${base} (${detalhe})` : detalhe;
+    }
+    if (base) return base;
   }
   return `HTTP ${status}`;
 }
@@ -274,6 +301,13 @@ export async function blingFetch(
     }
 
     if (!resposta.ok) {
+      // O Bling devolve "problemas em sua validacao" sem dizer o campo; o corpo
+      // completo vai para o log da Function (diagnostico), nao para a tela.
+      try {
+        console.error(`[bling] ${caminhoLimpo} -> ${resposta.status} ${JSON.stringify(dados).slice(0, 1200)}`);
+      } catch {
+        /* log nao pode derrubar a chamada */
+      }
       return { ok: false, status: resposta.status, data: dados, error: mensagemDeErro(dados, resposta.status) };
     }
 

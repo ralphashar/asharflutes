@@ -710,10 +710,30 @@ const PANEL_SCRIPT = `
       row.appendChild(aviso);
 
       var actions = document.createElement('td');
+      if (o.status === 'paid' && !o.bling_order_id) {
+        var enviar = document.createElement('button');
+        enviar.type = 'button';
+        enviar.className = 'primary';
+        enviar.textContent = 'Enviar ao Bling';
+        enviar.addEventListener('click', function () { exportarBling(o); });
+        actions.appendChild(enviar);
+      }
+      if (o.bling_order_id) {
+        var noBling = document.createElement('div');
+        noBling.className = 'muted';
+        noBling.textContent = 'Bling: pedido #' + o.bling_order_id;
+        actions.appendChild(noBling);
+      } else if (o.bling_export_error) {
+        var erroBling = document.createElement('div');
+        erroBling.className = 'erro';
+        erroBling.textContent = 'Bling: ' + o.bling_export_error;
+        actions.appendChild(erroBling);
+      }
       if (o.status === 'paid' || o.status === 'paid_pending_review') {
         var back = document.createElement('button');
         back.type = 'button';
         back.textContent = 'Estornar';
+        back.style.marginLeft = '.4rem';
         back.addEventListener('click', function () { refundOrder(o); });
         actions.appendChild(back);
       }
@@ -729,6 +749,23 @@ const PANEL_SCRIPT = `
 
       body.appendChild(row);
     });
+  }
+
+  async function exportarBling(o) {
+    if (!confirm('Enviar o pedido ' + o.id + ' para o Bling? Isso cria o contato e o pedido de venda na sua conta (a nota fiscal continua sendo emitida por você).')) return;
+    say('orders-msg', 'Enviando ao Bling…');
+    var res = await api('/api/admin/bling/exportar', 'POST', { order_id: o.id });
+    if (!res.ok) {
+      say('orders-msg', res.data.erro || res.data.error || 'Falha ao enviar ao Bling.', 'error');
+      await loadOrders();
+      return;
+    }
+    if (res.data.jaExportado) {
+      say('orders-msg', 'Este pedido já estava no Bling (#' + res.data.blingPedidoId + ').', 'ok');
+    } else {
+      say('orders-msg', 'Pedido enviado ao Bling (#' + res.data.blingPedidoId + ').', 'ok');
+    }
+    await loadOrders();
   }
 
   async function refundOrder(o) {

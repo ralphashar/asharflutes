@@ -29,6 +29,7 @@ import {
   markOrder,
   registerWebhookEvent,
   releaseReservation,
+  setOrderPaymentMethod,
 } from '../../_lib/db';
 import { timingSafeEqual } from '../../_lib/gate';
 import { avisarComprador, avisarVenda } from '../../_lib/email';
@@ -49,6 +50,8 @@ interface AsaasEvent {
     status?: string;
     value?: number;
     customer?: string;
+    /** PIX | CREDIT_CARD | BOLETO — o Asaas informa o metodo na cobranca. */
+    billingType?: string;
   };
 }
 
@@ -106,6 +109,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = Date.now();
 
   if (evento === 'CHECKOUT_PAID' || evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED') {
+    // Metodo real (o Checkout do Asaas deixa o comprador escolher entre PIX e
+    // cartao; sem gravar aqui, a exportacao nao sabe qual forma usar no Bling).
+    const metodo = String(payment?.billingType ?? '').toUpperCase();
+    await setOrderPaymentMethod(
+      env.DB,
+      orderId,
+      metodo === 'PIX' ? 'pix' : metodo === 'CREDIT_CARD' ? 'cartao' : null,
+    );
+
     const sold = pieceId ? await confirmSale(env.DB, pieceId, orderId, now) : false;
     if (sold) {
       await markOrder(env.DB, orderId, 'paid');

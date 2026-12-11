@@ -45,6 +45,14 @@ function view(row: OrderListRow) {
     lang: row.lang ?? null,
     buyer_notified_at: row.buyer_notified_at ?? null,
     buyer_notified_error: row.buyer_notified_error ?? null,
+    // Exportacao ao Bling (Onda 4.2): o painel mostra o estado e o botao.
+    amount_base_brl: row.amount_base_brl ?? null,
+    buyer_document: row.buyer_document ?? null,
+    payment_method: row.payment_method ?? null,
+    bling_contact_id: row.bling_contact_id ?? null,
+    bling_order_id: row.bling_order_id ?? null,
+    bling_exported_at: row.bling_exported_at ?? null,
+    bling_export_error: row.bling_export_error ?? null,
   };
 }
 

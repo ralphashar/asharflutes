@@ -68,6 +68,20 @@ export interface OrderRow {
   notified_error?: string | null;
   /** Idioma escolhido pelo comprador (pt, en, fr, es, it). */
   lang?: string | null;
+  /** Valor em BRL sem o spread, gravado no checkout (centavos). */
+  amount_base_brl?: number | null;
+  /** CPF/CNPJ da venda nacional (NULL na venda internacional). */
+  buyer_document?: string | null;
+  /** Metodo do pagamento: 'pix' | 'cartao' (gravado no webhook). */
+  payment_method?: string | null;
+  /** Id do contato no Bling (exportacao). */
+  bling_contact_id?: number | null;
+  /** Id do pedido no Bling (idempotencia da exportacao). */
+  bling_order_id?: number | null;
+  /** Epoch ms da exportacao bem-sucedida. */
+  bling_exported_at?: number | null;
+  /** Ultimo erro da exportacao, quando falhou. */
+  bling_export_error?: string | null;
   /** Epoch ms do envio da confirmacao ao comprador. */
   buyer_notified_at?: number | null;
   /** Ultimo erro do e-mail ao comprador. */
@@ -204,18 +218,21 @@ export async function insertOrder(
     now: number;
     /** Idioma escolhido pelo comprador (pt, en, fr, es, it). */
     lang?: string | null;
+    /** Valor em BRL sem spread; default = amount (venda em BRL). */
+    amountBaseBrl?: number | null;
   },
 ): Promise<void> {
   await db
     .prepare(
-      'INSERT INTO orders (id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, lang) ' +
-        "VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'pending', ?6, ?7, ?8)",
+      'INSERT INTO orders (id, piece_id, currency, amount, amount_base_brl, gateway, gateway_ref, status, expires_at, created_at, lang) ' +
+        "VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, 'pending', ?7, ?8, ?9)",
     )
     .bind(
       order.id,
       order.pieceId,
       order.currency,
       order.amount,
+      order.amountBaseBrl ?? order.amount,
       order.gateway,
       order.expiresAt,
       order.now,
@@ -266,13 +283,76 @@ export async function registerWebhookEvent(
   return (result.meta?.changes ?? 0) > 0;
 }
 
+/**
+ * Grava o CPF/CNPJ da venda nacional.
+ *
+ * O checkout BRL ja enviava o documento ao Asaas, mas nao o guardava. Sem ele o
+ * contato do Bling (e a nota, depois) fica sem identificacao. Nao sobrescreve com
+ * vazio: um reenvio do formulario sem o campo nao pode apagar o que ja existe.
+ */
+export async function setOrderDocument(db: D1Database, orderId: string, documento: string | null): Promise<void> {
+  if (!documento) return;
+  await db
+    .prepare('UPDATE orders SET buyer_document = ?2 WHERE id = ?1')
+    .bind(orderId, documento)
+    .run();
+}
+
+/** Metodo real do pagamento (o Asaas so informa no webhook). */
+export async function setOrderPaymentMethod(
+  db: D1Database,
+  orderId: string,
+  metodo: string | null,
+): Promise<void> {
+  if (!metodo) return;
+  await db.prepare('UPDATE orders SET payment_method = ?2 WHERE id = ?1').bind(orderId, metodo).run();
+}
+
+/**
+ * Grava o contato ja criado no Bling.
+ *
+ * Feito em passo separado (e nao so no sucesso do pedido) para que uma falha na
+ * criacao do pedido nao faca a proxima tentativa criar **outro** contato — o
+ * Bling aceita, e o atelie acabaria com contatos duplicados.
+ */
+export async function setBlingContact(db: D1Database, orderId: string, contatoId: number): Promise<void> {
+  await db
+    .prepare('UPDATE orders SET bling_contact_id = ?2 WHERE id = ?1')
+    .bind(orderId, contatoId)
+    .run();
+}
+
+/** Marca uma tentativa de exportacao ao Bling (sucesso ou erro). */
+export async function setBlingExport(
+  db: D1Database,
+  orderId: string,
+  dados: { contatoId?: number | null; pedidoId?: number | null; erro?: string | null },
+): Promise<void> {
+  const agora = Date.now();
+  if (dados.pedidoId) {
+    await db
+      .prepare(
+        'UPDATE orders SET bling_order_id = ?2, bling_contact_id = COALESCE(?3, bling_contact_id), ' +
+          'bling_exported_at = ?4, bling_export_error = NULL WHERE id = ?1',
+      )
+      .bind(orderId, dados.pedidoId, dados.contatoId ?? null, agora)
+      .run();
+    return;
+  }
+  await db
+    .prepare('UPDATE orders SET bling_export_error = ?2 WHERE id = ?1')
+    .bind(orderId, dados.erro ?? 'falha desconhecida')
+    .run();
+}
+
 export async function getOrder(db: D1Database, orderId: string): Promise<OrderRow | null> {
   return (
     (await db
       .prepare(
         'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
           'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address, ' +
-          'notified_at, notified_error, lang, buyer_notified_at, buyer_notified_error ' +
+          'notified_at, notified_error, lang, buyer_notified_at, buyer_notified_error, ' +
+          'amount_base_brl, buyer_document, payment_method, bling_contact_id, bling_order_id, bling_exported_at, bling_export_error ' +
           'FROM orders WHERE id = ?1',
       )
       .bind(orderId)
@@ -325,6 +405,7 @@ export async function listOrders(db: D1Database, limit = 100): Promise<OrderList
         'o.created_at, o.payment_intent, o.customer_email, o.customer_name, o.customer_phone, ' +
         'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, o.notified_at, o.notified_error, ' +
         'o.lang, o.buyer_notified_at, o.buyer_notified_error, ' +
+        'o.amount_base_brl, o.buyer_document, o.payment_method, o.bling_contact_id, o.bling_order_id, o.bling_exported_at, o.bling_export_error, ' +
         'p.title_pt AS piece_title, p.type_label AS piece_type_label, p.status AS piece_status ' +
         'FROM orders o LEFT JOIN pieces p ON p.id = o.piece_id ' +
         'ORDER BY o.created_at DESC LIMIT ?1',
