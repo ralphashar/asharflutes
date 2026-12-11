@@ -82,6 +82,14 @@ export interface OrderRow {
   bling_exported_at?: number | null;
   /** Ultimo erro da exportacao, quando falhou. */
   bling_export_error?: string | null;
+  /** Link completo de rastreio (o painel monta a partir do codigo). */
+  tracking_url?: string | null;
+  /** Epoch ms em que o envio foi marcado. */
+  shipped_at?: number | null;
+  /** Epoch ms do e-mail de rastreio ao comprador. */
+  shipped_notified_at?: number | null;
+  /** Ultimo erro do e-mail de rastreio. */
+  shipped_notified_error?: string | null;
   /** Epoch ms do envio da confirmacao ao comprador. */
   buyer_notified_at?: number | null;
   /** Ultimo erro do e-mail ao comprador. */
@@ -345,6 +353,38 @@ export async function setBlingExport(
     .run();
 }
 
+/** Grava o link de rastreio do pedido (o painel monta a URL antes de chamar). */
+export async function setOrderTracking(db: D1Database, orderId: string, url: string | null): Promise<void> {
+  await db.prepare('UPDATE orders SET tracking_url = ?2 WHERE id = ?1').bind(orderId, url).run();
+}
+
+/** Marca o envio (primeira vez) e limpa o erro de um envio anterior. */
+export async function markOrderShipped(db: D1Database, orderId: string, agoraMs: number): Promise<void> {
+  await db
+    .prepare('UPDATE orders SET shipped_at = COALESCE(shipped_at, ?2), shipped_notified_error = NULL WHERE id = ?1')
+    .bind(orderId, agoraMs)
+    .run();
+}
+
+/** Registra o resultado do e-mail de rastreio (sucesso ou erro). */
+export async function setShippedNotice(
+  db: D1Database,
+  orderId: string,
+  resultado: { enviado: boolean; erro?: string | null },
+): Promise<void> {
+  if (resultado.enviado) {
+    await db
+      .prepare('UPDATE orders SET shipped_notified_at = ?2, shipped_notified_error = NULL WHERE id = ?1')
+      .bind(orderId, Date.now())
+      .run();
+    return;
+  }
+  await db
+    .prepare('UPDATE orders SET shipped_notified_error = ?2 WHERE id = ?1')
+    .bind(orderId, resultado.erro ?? 'falha desconhecida')
+    .run();
+}
+
 export async function getOrder(db: D1Database, orderId: string): Promise<OrderRow | null> {
   return (
     (await db
@@ -352,7 +392,8 @@ export async function getOrder(db: D1Database, orderId: string): Promise<OrderRo
         'SELECT id, piece_id, currency, amount, gateway, gateway_ref, status, expires_at, created_at, ' +
           'payment_intent, customer_email, customer_name, customer_phone, shipping_address, billing_address, ' +
           'notified_at, notified_error, lang, buyer_notified_at, buyer_notified_error, ' +
-          'amount_base_brl, buyer_document, payment_method, bling_contact_id, bling_order_id, bling_exported_at, bling_export_error ' +
+          'amount_base_brl, buyer_document, payment_method, bling_contact_id, bling_order_id, bling_exported_at, bling_export_error, ' +
+          'tracking_url, shipped_at, shipped_notified_at, shipped_notified_error ' +
           'FROM orders WHERE id = ?1',
       )
       .bind(orderId)
@@ -406,6 +447,7 @@ export async function listOrders(db: D1Database, limit = 100): Promise<OrderList
         'o.shipping_address, o.billing_address, o.checkout_link, o.retorno, o.notified_at, o.notified_error, ' +
         'o.lang, o.buyer_notified_at, o.buyer_notified_error, ' +
         'o.amount_base_brl, o.buyer_document, o.payment_method, o.bling_contact_id, o.bling_order_id, o.bling_exported_at, o.bling_export_error, ' +
+        'o.tracking_url, o.shipped_at, o.shipped_notified_at, o.shipped_notified_error, ' +
         'p.title_pt AS piece_title, p.type_label AS piece_type_label, p.status AS piece_status ' +
         'FROM orders o LEFT JOIN pieces p ON p.id = o.piece_id ' +
         'ORDER BY o.created_at DESC LIMIT ?1',

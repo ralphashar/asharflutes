@@ -135,3 +135,86 @@ export const CONFIRMACAO: Record<Lang, TextoConfirmacao> = {
     sign: "L'atelier Ashar",
   },
 };
+
+/**
+ * Texto do e-mail de **envio** (pedido despachado, com o link de rastreio).
+ *
+ * Existe porque a confirmacao de compra ja promete isto ao comprador ("voce
+ * recebe o codigo de rastreio quando a encomenda for despachada") — e o aviso
+ * tem que sair no idioma em que a compra foi feita, nao em ingles.
+ */
+export interface TextoEnvio {
+  subject: (pedido: string, peca: string) => string;
+  title: string;
+  lead: string;
+  order: string;
+  piece: string;
+  tracking: string;
+  note: string;
+  statusLink: string;
+  thanks: string;
+  sign: string;
+}
+
+export const ENVIO: Record<Lang, TextoEnvio> = {
+  pt: {
+    subject: (pedido, peca) => `Pedido ${pedido} — ${peca} a caminho`,
+    title: 'Pedido enviado',
+    lead: 'A encomenda saiu do atelie e esta a caminho. O prazo de entrega e de 4 a 15 dias uteis.',
+    order: 'Pedido',
+    piece: 'Peca',
+    tracking: 'Rastreio',
+    note: 'Acompanhe a entrega pelo link abaixo. Se o link nao abrir, copie o endereco no navegador.',
+    statusLink: 'Acompanhe seu pedido:',
+    thanks: 'Obrigado pela confianca no atelie.',
+    sign: 'O atelie Ashar',
+  },
+  en: {
+    subject: (pedido, peca) => `Order ${pedido} — ${peca} on its way`,
+    title: 'Order shipped',
+    lead: 'Your parcel has left the atelier and is on its way. Delivery takes 4 to 15 business days.',
+    order: 'Order',
+    piece: 'Piece',
+    tracking: 'Tracking',
+    note: 'Follow the delivery through the link below. If it does not open, paste the address in your browser.',
+    statusLink: 'Track your order:',
+    thanks: 'Thank you for trusting the atelier.',
+    sign: 'The Ashar atelier',
+  },
+  fr: {
+    subject: (pedido, peca) => `Commande ${pedido} — ${peca} en route`,
+    title: 'Commande expédiée',
+    lead: "Le colis a quitté l'atelier et il est en route. La livraison prend de 4 à 15 jours ouvrés.",
+    order: 'Commande',
+    piece: 'Pièce',
+    tracking: 'Suivi',
+    note: "Suivez la livraison via le lien ci-dessous. S'il ne s'ouvre pas, collez l'adresse dans votre navigateur.",
+    statusLink: 'Suivez votre commande :',
+    thanks: "Merci de faire confiance à l'atelier.",
+    sign: "L'atelier Ashar",
+  },
+  es: {
+    subject: (pedido, peca) => `Pedido ${pedido} — ${peca} en camino`,
+    title: 'Pedido enviado',
+    lead: 'El paquete salió del taller y está en camino. La entrega tarda de 4 a 15 días hábiles.',
+    order: 'Pedido',
+    piece: 'Pieza',
+    tracking: 'Seguimiento',
+    note: 'Sigue la entrega por el enlace de abajo. Si no se abre, copia la dirección en tu navegador.',
+    statusLink: 'Sigue tu pedido:',
+    thanks: 'Gracias por confiar en el taller.',
+    sign: 'El taller Ashar',
+  },
+  it: {
+    subject: (pedido, peca) => `Ordine ${pedido} — ${peca} in viaggio`,
+    title: 'Ordine spedito',
+    lead: "Il pacco ha lasciato l'atelier ed è in viaggio. La consegna richiede da 4 a 15 giorni lavorativi.",
+    order: 'Ordine',
+    piece: 'Pezzo',
+    tracking: 'Tracciamento',
+    note: "Segui la consegna tramite il link qui sotto. Se non si apre, incolla l'indirizzo nel browser.",
+    statusLink: 'Segui il tuo ordine:',
+    thanks: "Grazie per la fiducia nell'atelier.",
+    sign: "L'atelier Ashar",
+  },
+};

@@ -19,7 +19,10 @@ import type { Env } from './_lib/env';
 import { getOrder, getPiece } from './_lib/db';
 import { SITE_BASE_CSS, SITE_HEADER_HTML, SITE_HEAD } from './_lib/site-style';
 
-const ORDER_ID_RE = /^ASHAR-\d{3}-[A-Z0-9]{1,16}$/;
+// `pieces.id` vai de 1 a 4 digitos (com padStart(3)), entao o id do pedido pode
+// ter 3 **ou** 4 digitos: `ASHAR-1300-...` e' valido. Com `\d{3}` fixo, todo
+// pedido de peca 1000+ dava 400 na pagina publica.
+const ORDER_ID_RE = /^ASHAR-\d{3,4}-[A-Z0-9]{1,16}$/;
 
 const STYLE = `
   ${SITE_BASE_CSS}
@@ -55,6 +58,8 @@ interface OrderView {
   valor: string;
   moeda: string;
   endereco: string | null;
+  /** Link de rastreio, quando o atelie ja despachou. */
+  rastreio?: string | null;
   autoRefresh: boolean;
 }
 
@@ -110,6 +115,7 @@ ${SITE_HEADER_HTML}
       <dt>Peça</dt><dd>Opus #${v.pecaId}${v.pecaTitulo ? ` — ${v.pecaTitulo}` : ''}</dd>
       <dt>Valor</dt><dd>${v.valor}</dd>
       ${v.endereco ? `<dt>Endereço de entrega</dt><dd class="endereco">${v.endereco}</dd>` : ''}
+${v.rastreio ? `<dt>Rastreio</dt><dd><a href="${v.rastreio}" target="_blank" rel="noopener">acompanhar a entrega</a></dd>` : ''}
     </dl>
     <a class="botao" href="/">Voltar à coleção</a>
     <p class="rodape">Dúvidas sobre o envio e a alfândega? Fale com o ateliê pelo e-mail ou WhatsApp indicados no site.</p>
@@ -180,6 +186,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const piece = await getPiece(env.DB, order.piece_id);
   const valor = moeda(order.amount, order.currency);
   const endereco = enderecoLegivel(order.shipping_address ?? null);
+  const rastreio = order.tracking_url ?? null;
 
   let estado: OrderView;
   switch (order.status) {
@@ -197,6 +204,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         valor,
         moeda: order.currency,
         endereco,
+        rastreio,
         autoRefresh: false,
       };
       break;
@@ -214,6 +222,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         valor,
         moeda: order.currency,
         endereco,
+        rastreio,
         autoRefresh: false,
       };
       break;
@@ -230,6 +239,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         valor,
         moeda: order.currency,
         endereco,
+        rastreio,
         autoRefresh: false,
       };
       break;
@@ -248,6 +258,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         valor,
         moeda: order.currency,
         endereco,
+        rastreio,
         autoRefresh: false,
       };
       break;
@@ -265,6 +276,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         valor,
         moeda: order.currency,
         endereco,
+        rastreio,
         autoRefresh: true,
       };
       break;

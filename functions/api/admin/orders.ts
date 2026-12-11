@@ -53,6 +53,11 @@ function view(row: OrderListRow) {
     bling_order_id: row.bling_order_id ?? null,
     bling_exported_at: row.bling_exported_at ?? null,
     bling_export_error: row.bling_export_error ?? null,
+    // Rastreio (Onda 4.3).
+    tracking_url: row.tracking_url ?? null,
+    shipped_at: row.shipped_at ?? null,
+    shipped_notified_at: row.shipped_notified_at ?? null,
+    shipped_notified_error: row.shipped_notified_error ?? null,
   };
 }
 

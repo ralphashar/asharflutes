@@ -22,9 +22,9 @@
  */
 
 import type { Env } from './env';
-import { getOrder, getPiece, markOrderBuyerNotified, markOrderNotified } from './db';
+import { getOrder, getPiece, markOrderBuyerNotified, markOrderNotified, setShippedNotice } from './db';
 import { addressLines } from './address';
-import { CONFIRMACAO, normalizeLang, type Lang } from './lang';
+import { CONFIRMACAO, ENVIO, normalizeLang, type Lang } from './lang';
 
 export interface ResultadoAviso {
   ok: boolean;
@@ -344,6 +344,99 @@ export async function notificarComprador(env: Env, orderId: string, origem: stri
     text: corpoTexto,
     html: corpoHtml,
   });
+}
+
+/**
+ * E-mail de **envio** ao comprador, com o link de rastreio.
+ *
+ * Sai no idioma da compra (o mesmo de `notificarComprador`) e so quando o
+ * pedido ja tem `tracking_url`: sem link, o e-mail prometeria algo que o
+ * comprador nao consegue acompanhar.
+ */
+export async function notificarRastreio(env: Env, orderId: string, origem: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'envio desativado' };
+  }
+
+  const order = await getOrder(env.DB, orderId);
+  if (!order) return { ok: false, error: 'pedido nao encontrado' };
+  if (!order.customer_email) return { ok: false, error: 'comprador sem e-mail' };
+  if (!order.tracking_url) return { ok: false, error: 'pedido sem link de rastreio' };
+
+  const lang: Lang = normalizeLang(order.lang);
+  const texto = ENVIO[lang];
+  const piece = await getPiece(env.DB, order.piece_id);
+  const tituloTraduzido =
+    lang === 'pt'
+      ? piece?.title_pt
+      : (piece as Record<string, string | null> | null)?.[`title_${lang}`] ?? piece?.title_pt;
+  const peca = `#${order.piece_id}${tituloTraduzido ? ` — ${tituloTraduzido}` : ''}`;
+  const linkPedido = `${origem}/pedido?order=${encodeURIComponent(order.id)}`;
+
+  const assunto = texto.subject(order.id, peca);
+  const corpoTexto = [
+    texto.title,
+    '',
+    texto.lead,
+    '',
+    `${texto.order}: ${order.id}`,
+    `${texto.piece}: ${peca}`,
+    '',
+    `${texto.tracking}: ${order.tracking_url}`,
+    texto.note,
+    '',
+    `${texto.statusLink} ${linkPedido}`,
+    '',
+    texto.thanks,
+    texto.sign,
+  ].join('\n');
+
+  const corpoHtml = `<!DOCTYPE html><html><body style="margin:0;padding:20px;background:#f5f2ec;font:14px/1.6 system-ui,sans-serif;color:#1c1b19">
+  <div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2ddd3;border-radius:10px;padding:24px">
+    <p style="margin:0 0 4px;color:#a08048;font-size:11px;letter-spacing:.24em;text-transform:uppercase">Ashar Flutes</p>
+    <h1 style="margin:0 0 14px;font:600 20px/1.3 Georgia,serif">${escaparHtml(texto.title)}</h1>
+    <p style="margin:0 0 18px">${escaparHtml(texto.lead)}</p>
+    <table style="border-collapse:collapse;width:100%;margin-bottom:18px">
+      <tr><td style="padding:2px 12px 2px 0;color:#8a8378">${escaparHtml(texto.order)}</td><td style="padding:2px 0">${escaparHtml(order.id)}</td></tr>
+      <tr><td style="padding:2px 12px 2px 0;color:#8a8378">${escaparHtml(texto.piece)}</td><td style="padding:2px 0">${escaparHtml(peca)}</td></tr>
+    </table>
+    <h2 style="margin:0 0 6px;font:600 13px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a08048">${escaparHtml(texto.tracking)}</h2>
+    <p style="margin:0 0 10px"><a href="${escaparHtml(order.tracking_url)}" style="display:inline-block;padding:.7rem 1.1rem;border-radius:9px;background:#d9a95c;color:#17150f;text-decoration:none;font-weight:600;font-size:.85rem">${escaparHtml(order.tracking_url)}</a></p>
+    <p style="margin:0 0 18px;color:#8a8378;font-size:12px">${escaparHtml(texto.note)}</p>
+    <p style="margin:0 0 18px"><a href="${escaparHtml(linkPedido)}" style="color:#a08048">${escaparHtml(texto.statusLink)}</a> ${escaparHtml(linkPedido)}</p>
+    <p style="margin:0 0 4px">${escaparHtml(texto.thanks)}</p>
+    <p style="margin:0;color:#a08048">${escaparHtml(texto.sign)}</p>
+  </div></body></html>`;
+
+  return enviarMensagem(env, {
+    to: order.customer_email,
+    subject: assunto,
+    text: corpoTexto,
+    html: corpoHtml,
+  });
+}
+
+/**
+ * Envia o aviso de envio e registra o resultado no pedido
+ * (`shipped_notified_at` / `shipped_notified_error`). Nunca lanca.
+ */
+export async function avisarRastreio(env: Env, orderId: string, origem: string): Promise<ResultadoAviso> {
+  if (avisoDesligado(env)) {
+    return { ok: false, error: 'envio desativado' };
+  }
+
+  let resultado: ResultadoAviso;
+  try {
+    resultado = await notificarRastreio(env, orderId, origem);
+  } catch (erro) {
+    resultado = { ok: false, error: String(erro).slice(0, 200) };
+  }
+  try {
+    await setShippedNotice(env.DB, orderId, { enviado: resultado.ok, erro: resultado.error ?? null });
+  } catch {
+    /* registrar o resultado nao pode derrubar o envio */
+  }
+  return resultado;
 }
 
 /**

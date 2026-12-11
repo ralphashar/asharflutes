@@ -707,6 +707,46 @@ const PANEL_SCRIPT = `
         erroComprador.textContent = 'comprador: falhou — ' + o.buyer_notified_error;
         aviso.appendChild(erroComprador);
       }
+      // Rastreio: campo (prompt), link e o aviso de envio ao comprador.
+      if (o.status === 'paid') {
+        var rastro = document.createElement('div');
+        rastro.style.marginTop = '.35rem';
+        if (o.tracking_url) {
+          var verRastro = document.createElement('a');
+          verRastro.href = o.tracking_url;
+          verRastro.target = '_blank';
+          verRastro.rel = 'noopener';
+          verRastro.textContent = 'ver rastreio';
+          rastro.appendChild(verRastro);
+        }
+        var btnRastro = document.createElement('button');
+        btnRastro.type = 'button';
+        btnRastro.textContent = o.tracking_url ? 'Editar rastreio' : 'Rastreio';
+        btnRastro.style.marginLeft = '.4rem';
+        btnRastro.addEventListener('click', function () { salvarRastreio(o); });
+        rastro.appendChild(btnRastro);
+
+        var btnEnvio = document.createElement('button');
+        btnEnvio.type = 'button';
+        btnEnvio.textContent = 'Avisar envio';
+        btnEnvio.style.marginLeft = '.4rem';
+        btnEnvio.disabled = !o.tracking_url;
+        btnEnvio.addEventListener('click', function () { avisarEnvio(o); });
+        rastro.appendChild(btnEnvio);
+
+        if (o.shipped_notified_at) {
+          var okEnvio = document.createElement('div');
+          okEnvio.className = 'muted';
+          okEnvio.textContent = 'envio: avisado ' + dataHora(o.shipped_notified_at);
+          rastro.appendChild(okEnvio);
+        } else if (o.shipped_notified_error) {
+          var erroEnvio = document.createElement('div');
+          erroEnvio.className = 'erro';
+          erroEnvio.textContent = 'envio: falhou — ' + o.shipped_notified_error;
+          rastro.appendChild(erroEnvio);
+        }
+        aviso.appendChild(rastro);
+      }
       row.appendChild(aviso);
 
       var actions = document.createElement('td');
@@ -749,6 +789,29 @@ const PANEL_SCRIPT = `
 
       body.appendChild(row);
     });
+  }
+
+  async function salvarRastreio(o) {
+    var valor = window.prompt('Link de rastreio (https://…) ou o código do objeto:', o.tracking_url || '');
+    if (valor === null) return;
+    var res = await api('/api/admin/orders/tracking', 'POST', { order_id: o.id, tracking: valor });
+    if (!res.ok) { say('orders-msg', res.data.error || 'Falha ao salvar o rastreio.', 'error'); return; }
+    say('orders-msg', res.data.tracking_url ? 'Rastreio salvo.' : 'Rastreio removido.', 'ok');
+    await loadOrders();
+  }
+
+  async function avisarEnvio(o) {
+    if (!o.tracking_url) { say('orders-msg', 'Salve o link de rastreio antes de avisar.', 'error'); return; }
+    if (!window.confirm('Marcar ' + o.id + ' como enviado e avisar ' + (o.customer_email || 'o comprador') + '?')) return;
+    say('orders-msg', 'Enviando o aviso de envio…');
+    var res = await api('/api/admin/orders/shipped', 'POST', { order_id: o.id });
+    if (!res.ok) {
+      say('orders-msg', res.data.erro || res.data.error || 'Falha ao avisar o comprador.', 'error');
+      await loadOrders();
+      return;
+    }
+    say('orders-msg', 'Aviso de envio enviado para ' + res.data.para + '.', 'ok');
+    await loadOrders();
   }
 
   async function exportarBling(o) {
