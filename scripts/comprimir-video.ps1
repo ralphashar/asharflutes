@@ -30,7 +30,11 @@ param(
 
   # Qualidade: menor = arquivo maior e mais fiel. 23 e' o equilibrio usual.
   [ValidateSet(20, 22, 23, 25, 28)]
-  [int]$Crf = 23
+  [int]$Crf = 23,
+
+  # Bitrate do audio em kbps. 192k e' o padrao para nao sacrificar a flauta.
+  [ValidateSet(128, 192, 256, 320)]
+  [int]$AudioBitrate = 192
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,7 +47,6 @@ $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue)
 if (-not $ffmpeg) {
   throw 'ffmpeg nao encontrado no PATH. Instale com: winget install Gyan.FFmpeg'
 }
-
 $origem = Get-Item -LiteralPath $Entrada
 if (-not $Saida) {
   $Saida = Join-Path $origem.DirectoryName ("{0}-web.mp4" -f $origem.BaseName)
@@ -55,11 +58,36 @@ if ($Saida -eq $origem.FullName) {
 # 1080p: limita a altura sem estourar a largura em video vertical (9:16).
 $filtro = "scale=-2:'min($Altura,ih)'"
 
+# ---- Audio: a flauta e' o produto, entao nao se economiza aqui --------------
+# Le o codec e o bitrate do audio original. Se ja for AAC e o bitrate for menor
+# ou igual ao alvo, o audio e COPIADO sem recodificar: recodificar AAC em AAC
+# so acrescenta perda (geracao dupla), sem ganho nenhum de tamanho.
+$ffprobe = (Get-Command ffprobe -ErrorAction SilentlyContinue)
+$audioCodec = ''
+$audioKbps = 0
+if ($ffprobe) {
+  $info = & $ffprobe.Source -v error -select_streams a:0 -show_entries stream=codec_name,bit_rate `
+    -of default=noprint_wrappers=1 $origem.FullName 2>$null
+  foreach ($linha in $info) {
+    if ($linha -match '^codec_name=(.+)$') { $audioCodec = $Matches[1].Trim() }
+    if ($linha -match '^bit_rate=(\d+)$') { $audioKbps = [math]::Round([int]$Matches[1] / 1000) }
+  }
+}
+
+$copiarAudio = ($audioCodec -eq 'aac') -and ($audioKbps -gt 0) -and ($audioKbps -le $AudioBitrate)
+
 Write-Host ''
 Write-Host "Entrada: $($origem.FullName)"
 Write-Host ("Tamanho: {0:N1} MB" -f ($origem.Length / 1MB))
 Write-Host "Saida:   $Saida"
 Write-Host "Alvo:    ${Altura}p, CRF $Crf"
+if ($audioCodec) {
+  $rotulo = if ($copiarAudio) { "copiado sem recodificar ($audioCodec ${audioKbps}k) — zero perda" }
+            else { "AAC ${AudioBitrate}k (original: $audioCodec $(if ($audioKbps) { "${audioKbps}k" } else { 'bitrate variavel' }))" }
+  Write-Host "Audio:   $rotulo"
+} else {
+  Write-Host "Audio:   AAC ${AudioBitrate}k"
+}
 Write-Host ''
 Write-Host 'Comprimindo (pode levar alguns minutos)...'
 
@@ -72,13 +100,16 @@ $argumentos = @(
   '-crf', "$Crf",
   '-profile:v', 'high',
   '-pix_fmt', 'yuv420p',        # compatibilidade com qualquer navegador
-  '-movflags', '+faststart',    # o navegador comeca a tocar antes de baixar tudo
-  '-c:a', 'aac',
-  '-b:a', '128k',
-  '-ac', '2',
-  '-y',
-  $Saida
+  '-movflags', '+faststart'     # o navegador comeca a tocar antes de baixar tudo
 )
+
+if ($copiarAudio) {
+  $argumentos += @('-c:a', 'copy')
+} else {
+  $argumentos += @('-c:a', 'aac', '-b:a', "${AudioBitrate}k", '-ac', '2')
+}
+
+$argumentos += @('-y', $Saida)
 
 & $ffmpeg.Source @argumentos
 if ($LASTEXITCODE -ne 0) {
