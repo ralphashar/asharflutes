@@ -78,6 +78,8 @@ const STYLE = `
   .login { max-width: 22rem; margin: 4rem auto; }
   .muted { color: var(--texto-fraco); font-size: .8rem; }
   a { color: var(--ouro); }
+  a.botao-link { padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--ouro); background: var(--ouro);
+                 color: var(--ouro-texto); font-weight: 600; text-decoration: none; }
   .topo-link { font-size: .82rem; text-decoration: none; border: 1px solid var(--borda-forte); border-radius: 8px;
                padding: .45rem .8rem; color: var(--texto); }
   /* Arrastar para reordenar: o titulo do bloco e a alca. */
@@ -1127,9 +1129,63 @@ const PANEL_SCRIPT = `
     say('spread-msg', 'Spread salvo: ' + percent.toFixed(2) + '% sobre o câmbio.', 'ok');
   }
 
+  /* ---- Bling (Onda 4.1) ---------------------------------------------- */
+
+  function dataCurta(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  async function loadBling() {
+    var estado = $('bling-estado');
+    var res = await api('/api/admin/bling/status', 'GET');
+    if (!res.ok) {
+      if (estado) estado.textContent = 'Não foi possível ler o estado do Bling.';
+      return;
+    }
+    var d = res.data || {};
+    if (estado) {
+      if (!d.configurado) {
+        estado.textContent = 'Falta configurar o aplicativo: BLING_CLIENT_ID e BLING_CLIENT_SECRET nos secrets.';
+      } else if (d.conectado) {
+        estado.textContent = 'Conectado. Credencial atual até ' + dataCurta(d.expira_em) + '.';
+      } else {
+        estado.textContent = 'Ainda não conectado.';
+      }
+    }
+    var destino = d.destino || {};
+    if ($('bling-loja')) $('bling-loja').value = destino.lojaId || '';
+    if ($('bling-pix')) $('bling-pix').value = destino.formaPix || '';
+    if ($('bling-cartao')) $('bling-cartao').value = destino.formaCartao || '';
+    if ($('bling-redirect') && d.redirect_uri) {
+      $('bling-redirect').textContent = 'No Bling, a URL de redirecionamento deve ser: ' + d.redirect_uri;
+    }
+    if ($('bling-conectar')) $('bling-conectar').textContent = d.conectado ? 'Reconectar ao Bling' : 'Conectar ao Bling';
+  }
+
+  async function saveBling() {
+    var corpo = {
+      loja_id: $('bling-loja') ? $('bling-loja').value : '',
+      forma_pix: $('bling-pix') ? $('bling-pix').value : '',
+      forma_cartao: $('bling-cartao') ? $('bling-cartao').value : ''
+    };
+    var res = await api('/api/admin/bling/config', 'POST', corpo);
+    if (!res.ok) { say('bling-msg', res.data.error || 'Falha ao salvar os ids.', 'error'); return; }
+    say('bling-msg', 'Ids salvos.', 'ok');
+  }
+
+  async function desconectarBling() {
+    if (!window.confirm('Desconectar o Bling? O site deixa de criar pedidos na sua conta até você conectar de novo.')) return;
+    var res = await api('/api/admin/bling/disconnect', 'POST', {});
+    if (!res.ok) { say('bling-msg', 'Falha ao desconectar.', 'error'); return; }
+    say('bling-msg', 'Desconectado.', 'ok');
+    loadBling();
+  }
+
   async function createPixKey() {
-    say('pix-msg', 'Criando a chave Pix no sandbox…');
-    var res = await api('/api/admin/asaas/pix-key', 'POST', {});
+    say('pix-msg', 'Criando a chave Pix no sandbox…');    var res = await api('/api/admin/asaas/pix-key', 'POST', {});
     if (!res.ok) { say('pix-msg', res.data.error || 'Falha ao criar a chave Pix.', 'error'); return; }
     say('pix-msg', 'Chave Pix criada (' + (res.data.key && res.data.key.status ? res.data.key.status : 'ok') + '). Agora dá para habilitar o Pix no Checkout.', 'ok');
   }
@@ -1148,6 +1204,8 @@ const PANEL_SCRIPT = `
   aoEvento('remover-video', 'click', removerVideo);
   aoEvento('remover-foto', 'click', removerFoto);
   aoEvento('foto', 'click', uploadFoto);
+  aoEvento('bling-salvar', 'click', saveBling);
+  aoEvento('bling-desconectar', 'click', desconectarBling);
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
@@ -1216,6 +1274,15 @@ const PANEL_SCRIPT = `
   loadSpread();
   loadPieces();
   loadOrders();
+  loadBling();
+
+  // Retorno do OAuth do Bling: o callback manda ?bling=conectado|recusado.
+  (function avisoDoBling() {
+    var marca = '';
+    try { marca = new URLSearchParams(window.location.search).get('bling') || ''; } catch (e) { marca = ''; }
+    if (marca === 'conectado') say('bling-msg', 'Bling conectado.', 'ok');
+    else if (marca === 'recusado') say('bling-msg', 'Autorização recusada no Bling.', 'error');
+  })();
 })();
 `;
 
@@ -1260,6 +1327,34 @@ export function panelPage(): string {
       O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
     <p class="muted">Sandbox do Asaas: <button id="pix-key" type="button">criar chave Pix de teste</button>
       <span class="msg" id="pix-msg"></span></p>
+  </section>
+
+  <section data-bloco="bling">
+    <div class="borda" title="Arraste a borda para ajustar a largura"></div>
+    <h2>Bling (pedidos)</h2>
+    <p class="muted" id="bling-estado">Verificando a conexão…</p>
+    <p class="muted">Conectar autoriza este site a criar <strong>contato</strong> e <strong>pedido de venda</strong>
+      na sua conta do Bling. A nota fiscal continua sendo emitida por você, no painel do Bling.</p>
+    <div class="actions">
+      <a id="bling-conectar" class="botao-link" href="/api/admin/bling/oauth-start">Conectar ao Bling</a>
+      <button id="bling-desconectar" type="button">Desconectar</button>
+    </div>
+    <p class="muted" id="bling-redirect"></p>
+    <div class="row">
+      <label>ID da loja/canal
+        <input id="bling-loja" type="number" min="1" step="1" placeholder="no Bling">
+      </label>
+      <label>Forma de pagamento — PIX
+        <input id="bling-pix" type="number" min="1" step="1" placeholder="id no Bling">
+      </label>
+      <label>Forma de pagamento — cartão
+        <input id="bling-cartao" type="number" min="1" step="1" placeholder="id no Bling">
+      </label>
+    </div>
+    <div class="actions"><button id="bling-salvar" type="button">Salvar ids</button></div>
+    <p class="msg" id="bling-msg"></p>
+    <p class="muted">Os ids vêm do painel do Bling (loja/canal de venda e formas de pagamento). Sem eles o pedido
+      não é exportado — melhor ficar pendente do que gravar um valor financeiro errado.</p>
   </section>
 
   <section data-bloco="email">

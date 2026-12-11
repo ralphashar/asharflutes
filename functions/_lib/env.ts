@@ -58,6 +58,10 @@ export interface Env {
   /** Workers AI (traducao das descricoes). */
   AI: Ai;
 
+  /** Bling — aplicativo privado (Onda 4.1). Segredos do Pages, nunca no repo. */
+  BLING_CLIENT_ID?: string;
+  BLING_CLIENT_SECRET?: string;
+
   CLOUDFLARE_ACCOUNT_ID?: string;
   R2_BUCKET_NAME?: string;
   FX_SOURCE_URL?: string;
