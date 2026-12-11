@@ -369,8 +369,8 @@
               <span id="modal-val-tuning" class="text-brand-light font-medium">Concert A=432Hz</span>
             </div>
             <div class="flex justify-between">
-              <span>Delivery:</span>
-              <span class="text-brand-gold font-medium">Express Flight</span>
+              <span id="modal-lbl-delivery">Delivery:</span>
+              <span id="modal-val-delivery" class="text-brand-gold font-medium text-right">Free Express Shipping</span>
             </div>
           </div>
         </div>
@@ -731,9 +731,11 @@
     function fxNote() {
       if (currentCurrency === 'BRL' || !catalogFx) return '';
       const t = translations[currentLang] || translations.en;
+      // A nota mostra so a data do cambio vigente. O spread continua sendo
+      // aplicado no preco calculado pelo servidor, mas nao e' exibido ao
+      // comprador: e' parametro comercial interno, nao informacao da peca.
       const day = String(catalogFx.day).split('-').reverse().join('/');
-      const spread = (Number(catalogFx.spread) * 100).toFixed(2).replace('.', ',');
-      return `<div class="text-[10px] text-brand-muted mt-1">${t.fx_note.replace('{day}', day).replace('{spread}', spread)}</div>`;
+      return `<div class="text-[10px] text-brand-muted mt-1">${t.fx_note.replace('{day}', day)}</div>`;
     }
 
     function showNotice(text) {
@@ -892,6 +894,8 @@
         play_video: "Play Acoustic Demonstration",
         length_label: "Length",
         tuning_label: "Tuning",
+        delivery_label: "Delivery",
+        delivery_value: "Free Express Shipping",
         price_label: "All-Inclusive Price",
         final_price_label: "Archived Price",
         btn_acquire: "Acquire Piece",
@@ -952,6 +956,8 @@
         play_video: "Écouter la Démonstration Acoustique",
         length_label: "Longueur",
         tuning_label: "Accordage",
+        delivery_label: "Livraison",
+        delivery_value: "Livraison express offerte",
         price_label: "Prix Tout Inclus",
         final_price_label: "Prix d'Archive",
         btn_acquire: "Acquérir la Pièce",
@@ -1012,6 +1018,8 @@
         play_video: "Reproducir Demostración Acústica",
         length_label: "Longitud",
         tuning_label: "Afinación",
+        delivery_label: "Entrega",
+        delivery_value: "Envío expresso gratis",
         price_label: "Precio Todo Incluido",
         final_price_label: "Precio de Archivo",
         btn_acquire: "Adquirir Pieza",
@@ -1072,6 +1080,8 @@
         play_video: "Ascolta la Dimostrazione Acustica",
         length_label: "Lunghezza",
         tuning_label: "Accordo",
+        delivery_label: "Consegna",
+        delivery_value: "Spedizione espressa gratuita",
         price_label: "Prezzo Tutto Incluso",
         final_price_label: "Prezzo d'Archivio",
         btn_acquire: "Acquista il Pezzo",
@@ -1132,6 +1142,8 @@
         play_video: "Ouvir Demonstração Acústica",
         length_label: "Comprimento",
         tuning_label: "Afinação",
+        delivery_label: "Entrega",
+        delivery_value: "Frete expresso grátis",
         price_label: "Valor Total da Peça",
         final_price_label: "Valor do Acervo",
         btn_acquire: "Adquirir Esta Peça",
@@ -1178,7 +1190,7 @@
     Object.assign(translations.en, {
       badge_reserved: "Reserved",
       btn_reserved: "Reserved",
-      fx_note: "FX rate {day} · +{spread}%",
+      fx_note: "FX rate {day}",
       catalog_error: "The collection is momentarily unavailable. Please refresh.",
       video_missing: "The video for this piece is not available yet.",
       checkout_pending: "Checkout is being activated. Please contact the atelier.",
@@ -1189,7 +1201,7 @@
     Object.assign(translations.fr, {
       badge_reserved: "Réservée",
       btn_reserved: "Réservée",
-      fx_note: "Taux du {day} · +{spread}%",
+      fx_note: "Taux du {day}",
       catalog_error: "La collection est momentanément indisponible. Actualisez la page.",
       video_missing: "La vidéo de cette pièce n'est pas encore disponible.",
       checkout_pending: "Le paiement est en cours d'activation. Contactez l'atelier.",
@@ -1200,7 +1212,7 @@
     Object.assign(translations.es, {
       badge_reserved: "Reservada",
       btn_reserved: "Reservada",
-      fx_note: "Cambio del {day} · +{spread}%",
+      fx_note: "Cambio del {day}",
       catalog_error: "La colección no está disponible en este momento. Actualice la página.",
       video_missing: "El video de esta pieza aún no está disponible.",
       checkout_pending: "El pago está en activación. Contacte al taller.",
@@ -1211,7 +1223,7 @@
     Object.assign(translations.it, {
       badge_reserved: "Riservato",
       btn_reserved: "Riservato",
-      fx_note: "Cambio del {day} · +{spread}%",
+      fx_note: "Cambio del {day}",
       catalog_error: "La collezione non è al momento disponibile. Aggiorna la pagina.",
       video_missing: "Il video di questo pezzo non è ancora disponibile.",
       checkout_pending: "Il pagamento è in attivazione. Contatta l'atelier.",
@@ -1222,7 +1234,7 @@
     Object.assign(translations.pt, {
       badge_reserved: "Reservada",
       btn_reserved: "Reservada",
-      fx_note: "Câmbio de {day} · +{spread}%",
+      fx_note: "Câmbio de {day}",
       catalog_error: "O acervo não está disponível neste momento. Atualize a página.",
       video_missing: "O vídeo desta peça ainda não está disponível.",
       checkout_pending: "O pagamento está em ativação. Fale com o ateliê.",
@@ -1479,6 +1491,10 @@
       document.getElementById('modal-val-length').textContent = item.specs.length;
       document.getElementById('modal-lbl-tuning').textContent = `${t.tuning_label}:`;
       document.getElementById('modal-val-tuning').textContent = tuning;
+      // A entrega e' sempre gratuita (frete expresso incluso); o texto muda com
+      // o idioma como o resto dos rotulos da modal.
+      document.getElementById('modal-lbl-delivery').textContent = `${t.delivery_label}:`;
+      document.getElementById('modal-val-delivery').textContent = t.delivery_value;
       document.getElementById('modal-lbl-price').textContent = (isAvailable || isReserved) ? t.price_label : t.final_price_label;
       document.getElementById('modal-val-price').innerHTML = formatPrice(item) + fxNote();
 
