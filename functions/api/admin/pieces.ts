@@ -35,6 +35,7 @@ interface PieceInput {
   video_key?: unknown;
   poster_key?: unknown;
   photo_key?: unknown;
+  sku?: unknown;
   status?: unknown;
 }
 
@@ -58,6 +59,7 @@ interface NormalizedPiece {
   video_key: string | null;
   poster_key: string | null;
   photo_key: string | null;
+  sku: string | null;
   status: string | null;
 }
 
@@ -123,6 +125,13 @@ function normalize(input: PieceInput, requireId: boolean): Result {
   const photoKey = optionalText(input.photo_key, 80);
   if (photoKey && !IMAGE_KEY_RE.test(photoKey)) return { ok: false, error: 'photo_key invalido' };
 
+  // SKU: o `codigo` do produto no Bling. Aceita letras, numeros, ponto, hifen e
+  // sublinhado (o que o Bling aceita e o que aparece nas planilhas do atelie).
+  const sku = optionalText(input.sku, 60);
+  if (sku && !/^[A-Za-z0-9._-]{1,60}$/.test(sku)) {
+    return { ok: false, error: 'sku invalido: use letras, numeros, ponto, hifen ou sublinhado (ate 60)' };
+  }
+
   let status: string | null = null;
   if (input.status !== undefined && input.status !== null && input.status !== '') {
     if (typeof input.status !== 'string' || !(ADMIN_STATUSES as readonly string[]).includes(input.status)) {
@@ -155,6 +164,7 @@ function normalize(input: PieceInput, requireId: boolean): Result {
       video_key: videoKey,
       poster_key: posterKey,
       photo_key: photoKey,
+      sku,
       status,
     },
   };
@@ -214,9 +224,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = Date.now();
   await env.DB.prepare(
     'INSERT INTO pieces (id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
-      'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, ' +
+      'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, sku, ' +
       'created_at, updated_at) ' +
-      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)',
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)',
   )
     .bind(
       p.id,
@@ -239,6 +249,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       p.video_key,
       p.poster_key,
       p.photo_key,
+      p.sku,
       now,
       now,
     )
@@ -274,7 +285,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   await env.DB.prepare(
     'UPDATE pieces SET type = ?2, type_label = ?3, status = ?4, price_brl = ?5, title_pt = ?6, title_en = ?7, ' +
       'title_fr = ?8, title_es = ?9, title_it = ?10, desc_pt = ?11, desc_en = ?12, desc_fr = ?13, desc_es = ?14, ' +
-      'desc_it = ?15, length = ?16, tuning = ?17, video_key = ?18, poster_key = ?19, photo_key = ?20, ' +
+      'desc_it = ?15, length = ?16, tuning = ?17, video_key = ?18, poster_key = ?19, photo_key = ?20, sku = ?23, ' +
       'updated_at = ?21, ' +
       'reserved_until = CASE WHEN ?22 THEN NULL ELSE reserved_until END, ' +
       'order_id = CASE WHEN ?22 THEN NULL ELSE order_id END WHERE id = ?1',
@@ -302,6 +313,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
       p.photo_key,
       now,
       encerraReserva ? 1 : 0,
+      p.sku,
     )
     .run();
 

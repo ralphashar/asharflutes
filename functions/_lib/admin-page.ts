@@ -881,6 +881,7 @@ const PANEL_SCRIPT = `
     $('f-price').value = Number(p.price_brl_reais).toFixed(2);
     $('f-length').value = p.length || '';
     $('f-tuning').value = p.tuning || '';
+    $('f-sku').value = p.sku || '';
     $('f-title-pt').value = p.title_pt || '';
     $('f-desc-pt').value = p.desc_pt || '';
     LANGS.forEach(function (lang) {
@@ -903,7 +904,7 @@ const PANEL_SCRIPT = `
   function resetForm() {
     $('editing').value = '';
     $('f-id').readOnly = false;
-    ['f-id', 'f-type-label', 'f-price', 'f-length', 'f-tuning', 'f-title-pt', 'f-desc-pt', 'f-video-key', 'f-poster-key', 'f-photo-key'].forEach(function (id) {
+    ['f-id', 'f-type-label', 'f-price', 'f-length', 'f-tuning', 'f-sku', 'f-title-pt', 'f-desc-pt', 'f-video-key', 'f-poster-key', 'f-photo-key'].forEach(function (id) {
       $(id).value = '';
     });
     LANGS.forEach(function (lang) {
@@ -936,6 +937,7 @@ const PANEL_SCRIPT = `
       desc: desc,
       length: $('f-length').value.trim(),
       tuning: $('f-tuning').value.trim(),
+      sku: $('f-sku').value.trim(),
       video_key: $('f-video-key').value.trim(),
       poster_key: $('f-poster-key').value.trim(),
       photo_key: $('f-photo-key').value.trim(),
@@ -1454,6 +1456,9 @@ export function panelPage(): string {
       </label>
       <label>Afinação
         <input id="f-tuning" placeholder="Concert A=432Hz">
+      </label>
+      <label>SKU no Bling
+        <input id="f-sku" placeholder="mesmo código do produto no Bling">
       </label>
       <label>Status
         <select id="f-status">

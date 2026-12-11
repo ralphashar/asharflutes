@@ -1,0 +1,21 @@
+-- Onda 4.2 (2026-12-11): SKU da peca, igual ao codigo do produto no Bling.
+--
+-- Por que existe: no pedido de venda o Bling aceita `itens[].codigo` (o codigo
+-- do produto) alem de `produto.id`. Usando o MESMO codigo do produto ja
+-- cadastrado no Bling, o pedido aponta para o produto certo e a nota fiscal sai
+-- com NCM, origem, cest e unidade que ja estao la — sem recadastrar nada.
+--
+-- Regra de uso: o SKU e' livre, mas precisa ser **identico** ao `codigo` do
+-- produto no Bling. Vazio significa "ainda nao vinculado": a exportacao cai no
+-- id da peca como codigo e o atelie precisa conferir antes de faturar.
+--
+-- Nao aparece na vitrine: e' dado de operacao, nao de venda.
+--
+-- Como aplicar:
+--   local:  wrangler d1 migrations apply DB --local
+--   remoto: wrangler d1 migrations apply DB --remote   (com backup antes)
+--
+-- Como desfazer:
+--   ALTER TABLE pieces DROP COLUMN sku;
+
+ALTER TABLE pieces ADD COLUMN sku TEXT;

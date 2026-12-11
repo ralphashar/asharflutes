@@ -38,6 +38,8 @@ export interface PieceRow {
   poster_key: string | null;
   /** Foto para o feed do Google Merchant (nao aparece na pagina). */
   photo_key: string | null;
+  /** Codigo do produto no Bling (mesmo `codigo` do item do pedido). */
+  sku: string | null;
   reserved_until: number | null;
   order_id: string | null;
   created_at: number;
@@ -74,7 +76,7 @@ export interface OrderRow {
 
 const PIECE_COLUMNS =
   'id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
-  'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, ' +
+  'desc_pt, desc_en, desc_fr, desc_es, desc_it, length, tuning, video_key, poster_key, photo_key, sku, ' +
   'reserved_until, order_id, created_at, updated_at';
 
 export async function getSetting(db: D1Database, key: string, fallback: string): Promise<string> {
