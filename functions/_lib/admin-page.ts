@@ -888,6 +888,7 @@ const PANEL_SCRIPT = `
     $('f-video-key').value = p.video_key || '';
     $('f-poster-key').value = p.poster_key || '';
     $('f-photo-key').value = p.photo_key || '';
+    mostrarMidiaAtual(p);
     $('f-status').value = ['available', 'sold', 'hidden'].indexOf(p.status) >= 0 ? p.status : '';
     $('form-title').textContent = 'Editar peça #' + p.id;
     $('f-status').disabled = false;
@@ -911,6 +912,7 @@ const PANEL_SCRIPT = `
     $('f-status').value = 'available';
     $('f-status').disabled = false;
     $('form-title').textContent = 'Nova peça';
+    mostrarMidiaAtual(null);
     say('form-msg', '');
     say('upload-msg', '');
     say('translate-msg', '');
@@ -1043,6 +1045,35 @@ const PANEL_SCRIPT = `
     return res.data.key;
   }
 
+  /** Mostra o que esta vinculado hoje na peca aberta no formulario. */
+  function mostrarMidiaAtual(p) {
+    var alvo = $('video-atual');
+    if (!alvo) return;
+    if (!p) { alvo.textContent = 'Nenhum vídeo vinculado.'; return; }
+    var partes = [];
+    if (p.video_key) partes.push('vídeo: ' + p.video_key);
+    if (p.poster_key) partes.push('capa: ' + p.poster_key);
+    if (p.photo_key) partes.push('foto: ' + p.photo_key);
+    alvo.textContent = partes.length ? 'Vinculado agora — ' + partes.join(' · ') : 'Nenhum vídeo vinculado.';
+  }
+
+  function removerVideo() {
+    var chave = $('f-video-key').value.trim();
+    if (!chave) { say('upload-msg', 'Esta peça não tem vídeo vinculado.', 'error'); return; }
+    $('f-video-key').value = '';
+    $('f-poster-key').value = '';
+    $('f-video').value = '';
+    say('upload-msg', 'Vídeo e capa marcados para remoção. Clique em "Salvar peça" — o arquivo será apagado do armazenamento.', 'ok');
+  }
+
+  function removerFoto() {
+    var chave = $('f-photo-key').value.trim();
+    if (!chave) { say('foto-msg', 'Esta peça não tem foto vinculada.', 'error'); return; }
+    $('f-photo-key').value = '';
+    $('f-foto').value = '';
+    say('foto-msg', 'Foto marcada para remoção. Clique em "Salvar peça" — o arquivo será apagado do armazenamento.', 'ok');
+  }
+
   async function upload() {
     var file = $('f-video').files[0];
     if (!file) { say('upload-msg', 'Escolha um arquivo de vídeo.', 'error'); return; }
@@ -1113,8 +1144,10 @@ const PANEL_SCRIPT = `
   $('save').addEventListener('click', save);
   $('reset').addEventListener('click', resetForm);
   $('translate').addEventListener('click', translate);
-  $('upload').addEventListener('click', upload);
-  $('foto').addEventListener('click', uploadFoto);
+  aoEvento('upload', 'click', upload);
+  aoEvento('remover-video', 'click', removerVideo);
+  aoEvento('remover-foto', 'click', removerFoto);
+  aoEvento('foto', 'click', uploadFoto);
   $('save-spread').addEventListener('click', saveSpread);
   $('pix-key').addEventListener('click', createPixKey);
   $('email-test').addEventListener('click', testEmail);
@@ -1319,10 +1352,13 @@ export function panelPage(): string {
     <input type="hidden" id="f-video-key" value="">
     <div class="actions">
       <button id="upload" type="button">Enviar vídeo</button>
+      <button id="remover-video" type="button">Remover vídeo</button>
     </div>
     <p class="msg" id="upload-msg"></p>
-    <p class="muted">Ao enviar o vídeo, o painel extrai o primeiro quadro e usa como capa (é a imagem que
-      aparece no compartilhamento e na busca). Enquadre a flauta no primeiro quadro.</p>
+    <p class="muted" id="video-atual">Nenhum vídeo vinculado.</p>
+    <p class="muted">Ao enviar um vídeo novo e salvar, o <strong>anterior é apagado</strong> do armazenamento — não
+      fica arquivo órfão. A capa também é substituída, extraída do primeiro quadro do novo vídeo. Enquadre a flauta
+      no começo da gravação.</p>
 
     <label>Foto para o Google Merchant (opcional, não aparece na página)
       <input id="f-foto" type="file" accept="image/jpeg,image/png,image/webp">
@@ -1330,6 +1366,7 @@ export function panelPage(): string {
     <input type="hidden" id="f-photo-key" value="">
     <div class="actions">
       <button id="foto" type="button">Enviar foto</button>
+      <button id="remover-foto" type="button">Remover foto</button>
     </div>
     <p class="msg" id="foto-msg"></p>
     <input type="hidden" id="f-poster-key" value="">

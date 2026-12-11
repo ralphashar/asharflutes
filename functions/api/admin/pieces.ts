@@ -15,6 +15,7 @@ import type { Env } from '../../_lib/env';
 import { json, readJson } from '../../_lib/env';
 import { requireAdmin } from '../../_lib/admin-auth';
 import { ADMIN_STATUSES, getOrdersByIds, getPiece, listAllPieces, markOrder, type PieceRow } from '../../_lib/db';
+import { apagarSubstituidas } from '../../_lib/r2';
 
 const ID_RE = /^\d{1,4}$/;
 const TYPE_RE = /^[a-z0-9-]{2,20}$/;
@@ -310,6 +311,15 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     await markOrder(env.DB, current.order_id, novoStatus === 'sold' ? 'paid' : 'expired');
   }
 
+  // Midia que deixou de ser usada sai do bucket: subir um video novo descarta
+  // o anterior em vez de deixar o arquivo velho ocupando espaco para sempre.
+  // A chave igual nao e' tocada (salvar sem trocar nada nao apaga o video).
+  const removidas = await apagarSubstituidas(
+    env,
+    { video: current.video_key, poster: current.poster_key, photo: current.photo_key },
+    { video: p.video_key, poster: p.poster_key, photo: p.photo_key },
+  );
+
   const row = await getPiece(env.DB, p.id);
-  return json({ piece: row ? adminView(row) : null });
+  return json({ piece: row ? adminView(row) : null, midias_apagadas: removidas });
 };
