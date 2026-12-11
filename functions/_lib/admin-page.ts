@@ -1330,10 +1330,81 @@ const PANEL_SCRIPT = `
     loadBling();
   }
 
-  async function createPixKey() {
-    say('pix-msg', 'Criando a chave Pix no sandbox…');    var res = await api('/api/admin/asaas/pix-key', 'POST', {});
-    if (!res.ok) { say('pix-msg', res.data.error || 'Falha ao criar a chave Pix.', 'error'); return; }
-    say('pix-msg', 'Chave Pix criada (' + (res.data.key && res.data.key.status ? res.data.key.status : 'ok') + '). Agora dá para habilitar o Pix no Checkout.', 'ok');
+  /**
+   * Tipos de flauta (Onda 5.1): a lista vive no D1 e alimenta tanto o seletor
+   * desta peca quanto os botoes de filtro da vitrine. Sem ela o seletor fica
+   * vazio — por isso e' carregada antes de qualquer edicao de peca.
+   */
+  async function carregarTipos(mensagem) {
+    var res = await api('/api/admin/types', 'GET');
+    var select = $('f-type');
+    var lista = $('t-list');
+    if (!res.ok) {
+      say('t-msg', (res.data && res.data.error) || 'Falha ao carregar os tipos.', 'error');
+      return;
+    }
+
+    var tipos = (res.data && res.data.types) || [];
+    var atual = select.value;
+    select.innerHTML = '';
+    if (!tipos.length) {
+      var vazio = document.createElement('option');
+      vazio.value = '';
+      vazio.textContent = '(nenhum tipo cadastrado)';
+      select.appendChild(vazio);
+    }
+    tipos.forEach(function (t) {
+      var opt = document.createElement('option');
+      opt.value = t.code;
+      opt.textContent = t.code + ' — ' + t.label;
+      select.appendChild(opt);
+    });
+    if (atual) select.value = atual;
+
+    if (lista) {
+      lista.innerHTML = '';
+      tipos.forEach(function (t) {
+        var li = document.createElement('li');
+        var texto = document.createElement('span');
+        var n = Number(t.pieces || 0);
+        texto.textContent = t.code + ' — ' + t.label + ' (' + n + (n === 1 ? ' peça' : ' peças') + ')';
+        li.appendChild(texto);
+        var botao = document.createElement('button');
+        botao.type = 'button';
+        botao.textContent = 'excluir';
+        botao.style.marginLeft = '0.5rem';
+        botao.addEventListener('click', function () { excluirTipo(t.code); });
+        li.appendChild(botao);
+        lista.appendChild(li);
+      });
+    }
+
+    if (mensagem) say('t-msg', mensagem, 'ok');
+  }
+
+  async function adicionarTipo() {
+    var code = (($('t-code').value || '')).trim().toLowerCase();
+    var label = (($('t-label').value || '')).trim();
+    if (!code || !label) { say('t-msg', 'Informe o código e o rótulo do tipo.', 'error'); return; }
+
+    var res = await api('/api/admin/types', 'POST', { code: code, label: label });
+    if (!res.ok) { say('t-msg', (res.data && res.data.error) || 'Falha ao criar o tipo.', 'error'); return; }
+
+    $('t-code').value = '';
+    $('t-label').value = '';
+    say('t-msg', 'Tipo "' + res.data.code + '" criado.', 'ok');
+    await carregarTipos();
+    $('f-type').value = res.data.code;
+  }
+
+  async function excluirTipo(code) {
+    if (!window.confirm('Excluir o tipo "' + code + '"? Só é possível se nenhuma peça usar.')) return;
+
+    var res = await api('/api/admin/types?code=' + encodeURIComponent(code), 'DELETE');
+    if (!res.ok) { say('t-msg', (res.data && res.data.error) || 'Falha ao excluir o tipo.', 'error'); return; }
+
+    say('t-msg', 'Tipo "' + code + '" excluído.', 'ok');
+    await carregarTipos();
   }
 
   async function testEmail() {
@@ -1354,7 +1425,7 @@ const PANEL_SCRIPT = `
   aoEvento('bling-salvar', 'click', saveBling);
   aoEvento('bling-desconectar', 'click', desconectarBling);
   $('save-spread').addEventListener('click', saveSpread);
-  $('pix-key').addEventListener('click', createPixKey);
+  aoEvento('t-add', 'click', adicionarTipo);
   $('email-test').addEventListener('click', testEmail);
   // Cada elemento e procurado com guarda: um id faltando nao pode derrubar
   // o painel inteiro.
@@ -1419,7 +1490,13 @@ const PANEL_SCRIPT = `
   blocoAtual().aplicar();
   sincronizarControles();
   loadSpread();
-  loadPieces();
+  // A lista de tipos precisa estar carregada antes de abrir uma peca para
+  // editar: o seletor e' o que leva o type da peca para o formulario. Se ela
+  // falhar, a lista de pecas carrega do mesmo jeito (o painel nao pode ficar
+  // inutilizavel por causa do seletor).
+  carregarTipos()
+    .catch(function () { say('t-msg', 'Falha ao carregar os tipos.', 'error'); })
+    .then(function () { loadPieces(); });
   loadOrders();
   loadBling();
 
@@ -1472,8 +1549,6 @@ export function panelPage(): string {
     <p class="msg" id="spread-msg"></p>
     <p class="muted">O câmbio é fixado uma vez por dia (UTC) e vale para a vitrine e para o checkout.
       O spread entra sobre o valor em BRL na conversão para USD e EUR.</p>
-    <p class="muted">Sandbox do Asaas: <button id="pix-key" type="button">criar chave Pix de teste</button>
-      <span class="msg" id="pix-msg"></span></p>
   </section>
 
   <section data-bloco="bling">
@@ -1547,10 +1622,7 @@ export function panelPage(): string {
       </label>
       <label>Tipo
         <select id="f-type">
-          <option value="naf">naf</option>
-          <option value="bansuri">bansuri</option>
-          <option value="shakuhachi">shakuhachi</option>
-          <option value="transverse">transverse</option>
+          <!-- Preenchido por carregarTipos(): a lista vem de /api/admin/types. -->
         </select>
       </label>
       <label>Rótulo do tipo
@@ -1577,6 +1649,25 @@ export function panelPage(): string {
         </select>
       </label>
     </div>
+
+    <fieldset>
+      <legend>Tipos de flauta (filtros da vitrine)</legend>
+      <p class="muted">O código abaixo é o que fica gravado na peça; o rótulo é o texto do botão de
+        filtro no site. Um tipo em uso por alguma peça não pode ser excluído.</p>
+      <div class="row">
+        <label>Código do novo tipo
+          <input id="t-code" maxlength="20" placeholder="bansuri-alto">
+        </label>
+        <label>Rótulo do novo tipo
+          <input id="t-label" maxlength="40" placeholder="Bansuri Alto">
+        </label>
+      </div>
+      <div class="actions">
+        <button id="t-add" type="button">Adicionar tipo</button>
+      </div>
+      <p class="msg" id="t-msg"></p>
+      <ul id="t-list" class="muted"></ul>
+    </fieldset>
 
     <label>Título (PT-BR)
       <input id="f-title-pt">

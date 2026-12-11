@@ -300,10 +300,8 @@
       <!-- Filtro por Tipo de Flauta (Tags) -->
       <div class="flex flex-wrap items-center gap-2" id="type-filters">
         <button onclick="filterType('all')" class="type-btn active px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-gold bg-brand-gold text-black transition" data-type="all" data-i18n="filter_all">All Types</button>
-        <button onclick="filterType('naf')" class="type-btn px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-border bg-brand-card hover:border-brand-gold/60 text-brand-muted hover:text-brand-light transition" data-type="naf">Native Flute (NAF)</button>
-        <button onclick="filterType('bansuri')" class="type-btn px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-border bg-brand-card hover:border-brand-gold/60 text-brand-muted hover:text-brand-light transition" data-type="bansuri">Bansuri</button>
-        <button onclick="filterType('shakuhachi')" class="type-btn px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-border bg-brand-card hover:border-brand-gold/60 text-brand-muted hover:text-brand-light transition" data-type="shakuhachi">Shakuhachi</button>
-        <button onclick="filterType('transverse')" class="type-btn px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-border bg-brand-card hover:border-brand-gold/60 text-brand-muted hover:text-brand-light transition" data-type="transverse">Transverse</button>
+        <!-- Os demais tipos vem de /api/types (cadastrados no painel), nao do HTML. -->
+        <span id="type-filters-dyn" class="flex flex-wrap items-center gap-2"></span>
       </div>
 
       <!-- Filtro por Status (Disponíveis vs Vendidas) -->
@@ -1431,6 +1429,38 @@
     let currentType = 'all';
     let currentStatus = 'all';
 
+    /**
+     * Botoes de filtro por tipo (Onda 5.1).
+     *
+     * A lista vem de /api/types — os tipos sao cadastrados no painel, nao no
+     * HTML. Se a chamada falhar, fica so o "todos os tipos": um filtro errado
+     * esconderia peca, e esconder peca e' pior do que nao ter filtro.
+     */
+    async function carregarTiposFiltro() {
+      var alvo = document.getElementById('type-filters-dyn');
+      if (!alvo) return;
+      var tipos = [];
+      try {
+        var res = await fetch('/api/types', { headers: { accept: 'application/json' }, cache: 'no-store' });
+        if (res.ok) {
+          var dados = await res.json();
+          if (dados && Array.isArray(dados.types)) tipos = dados.types;
+        }
+      } catch (erro) { tipos = []; }
+
+      alvo.innerHTML = '';
+      tipos.forEach(function (t) {
+        if (!t || !t.code) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('data-type', t.code);
+        btn.className = "type-btn px-4 py-1.5 rounded-full text-xs font-medium tracking-wider border border-brand-border bg-brand-card hover:border-brand-gold/60 text-brand-muted hover:text-brand-light transition";
+        btn.textContent = t.label || t.code;
+        btn.addEventListener('click', function () { filterType(t.code); });
+        alvo.appendChild(btn);
+      });
+    }
+
     function filterType(type) {
       currentType = type;
       document.querySelectorAll('#type-filters .type-btn').forEach(btn => {
@@ -1670,6 +1700,9 @@
 
       setLanguage(lang, false);
       setCurrency(cur, false);
+      // Depois do setLanguage: o botao "todos os tipos" tem data-i18n e ja foi
+      // traduzido; os tipos cadastrados usam o rotulo do painel, sem traducao.
+      carregarTiposFiltro();
       loadCatalog();
     }
 

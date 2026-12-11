@@ -16,6 +16,7 @@ import { json, readJson } from '../../_lib/env';
 import { requireAdmin } from '../../_lib/admin-auth';
 import { ADMIN_STATUSES, getOrdersByIds, getPiece, listAllPieces, markOrder, type PieceRow } from '../../_lib/db';
 import { apagarSubstituidas } from '../../_lib/r2';
+import { pieceTypeExists } from '../../_lib/types';
 
 const ID_RE = /^\d{1,4}$/;
 const TYPE_RE = /^[a-z0-9-]{2,20}$/;
@@ -221,6 +222,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (await getPiece(env.DB, p.id)) return json({ error: 'ja existe uma peca com esse id' }, 409);
 
+  // O tipo precisa existir em `piece_types`: e' a mesma lista que alimenta o
+  // seletor do painel e os botoes de filtro da vitrine.
+  if (!(await pieceTypeExists(env.DB, p.type))) {
+    return json({ error: 'tipo nao cadastrado: cadastre o tipo antes de usar na peca' }, 400);
+  }
+
   const now = Date.now();
   await env.DB.prepare(
     'INSERT INTO pieces (id, type, type_label, status, price_brl, title_pt, title_en, title_fr, title_es, title_it, ' +
@@ -272,6 +279,11 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
 
   const current = await getPiece(env.DB, p.id);
   if (!current) return json({ error: 'peca nao encontrada' }, 404);
+
+  // Mesmo guard do cadastro: a peca nao pode apontar para um tipo inexistente.
+  if (!(await pieceTypeExists(env.DB, p.type))) {
+    return json({ error: 'tipo nao cadastrado: cadastre o tipo antes de usar na peca' }, 400);
+  }
 
   // Mudanca de status numa peca reservada: e o atelie decidindo, na mao.
   // O cliente pode ter pago (webhook chegando depois), ou pode ter cancelado.
