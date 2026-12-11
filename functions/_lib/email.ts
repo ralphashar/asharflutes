@@ -244,7 +244,22 @@ async function enviarMensagem(
 
     if (!res.ok) {
       const corpo = await res.text().catch(() => '');
-      return { ok: false, error: `HTTP ${res.status}: ${corpo.slice(0, 200)}` };
+      const detalhe = corpo.slice(0, 300);
+
+      // O erro mais comum nao e' falha de envio: e' endereco **suprimido** pela
+      // Cloudflare (bounce ou reclamacao anterior). O codigo tecnico
+      // (`email.sending.error.email.recipient_suppressed`) nao diz ao atelie o
+      // que fazer, entao a mensagem e' traduzida.
+      if (detalhe.includes('recipient_suppressed')) {
+        return {
+          ok: false,
+          error:
+            'o endereco esta na lista de supressao da Cloudflare (um envio anterior falhou). ' +
+            'Remova em Compute > Email Service > Email Sending > Suppressions, ou confira se o endereco esta correto.',
+        };
+      }
+
+      return { ok: false, error: `HTTP ${res.status}: ${detalhe.slice(0, 200)}` };
     }
 
     const retorno = (await res.json().catch(() => ({}))) as { result?: { message_id?: string } };
