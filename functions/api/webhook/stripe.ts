@@ -24,9 +24,10 @@
 import type { Env } from '../../_lib/env';
 import { json } from '../../_lib/env';
 import {
+  claimWebhookEvent,
   confirmSale,
+  finishWebhookEvent,
   markOrder,
-  registerWebhookEvent,
   releaseReservation,
   saveOrderCustomer,
 } from '../../_lib/db';
@@ -127,7 +128,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const eventId = typeof event.id === 'string' ? event.id : '';
   if (!eventId) return json({ error: 'evento sem id' }, 400);
 
-  const isNew = await registerWebhookEvent(
+  const claim = await claimWebhookEvent(
     env.DB,
     eventId,
     'stripe',
@@ -135,7 +136,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     payloadSnippet(raw),
     Date.now(),
   );
-  if (!isNew) return json({ received: true, duplicate: true });
+  // Ja processado com sucesso: responder 2xx para a Stripe parar de reenviar.
+  if (claim.jaProcessado) return json({ received: true, duplicate: true });
 
   // A Stripe entrega eventos "thin" com prefixo `v1.` (ex.:
   // `v1.checkout.session.completed`) e eventos "snapshot" com o nome legado
@@ -144,21 +146,57 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     .toLowerCase()
     .replace(/^v\d+\./, '');
 
+  let resultado: Resultado;
+  try {
+    resultado = await processar(env, event, tipo, origem, waitUntil);
+  } catch (erro) {
+    // Falha inesperada: **nao** marca como processado. A Stripe reenvia e o
+    // evento e' reprocessado de verdade (antes, o reenvio caia como duplicado
+    // e a venda nunca fechava).
+    await finishWebhookEvent(env.DB, eventId, Date.now(), descreverErro(erro));
+    return json({ error: 'falha ao processar o evento', code: 'retry' }, 500);
+  }
+
+  if (resultado === 'retry') {
+    await finishWebhookEvent(env.DB, eventId, Date.now(), 'sessao nao resolvida na API da Stripe');
+    return json({ error: 'sessao nao resolvida', code: 'retry' }, 500);
+  }
+
+  await finishWebhookEvent(env.DB, eventId, Date.now(), null);
+  return json({ received: true, ignorado: resultado === 'ignorar' ? true : undefined });
+};
+
+/** Desfecho do tratamento de um evento. */
+type Resultado = 'ok' | 'ignorar' | 'retry';
+
+/** Mensagem curta de um erro desconhecido, para o `last_error`. */
+function descreverErro(erro: unknown): string {
+  return erro instanceof Error ? erro.message : String(erro);
+}
+
+/**
+ * Aplica o efeito do evento. Devolve `retry` quando a sessao **nao pode ser
+ * lida** (rede, limite da API): nesse caso nao ha como saber se houve venda e o
+ * certo e' pedir reenvio, nao engolir o evento.
+ */
+async function processar(
+  env: Env,
+  event: StripeEvent,
+  tipo: string,
+  origem: string,
+  waitUntil: (promise: Promise<unknown>) => void,
+): Promise<Resultado> {
   switch (tipo) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
-      await handleCompleted(env, event, origem, waitUntil);
-      break;
+      return handleCompleted(env, event, origem, waitUntil);
     case 'checkout.session.expired':
-      await handleExpired(env, event);
-      break;
+      return handleExpired(env, event);
     default:
       // Eventos fora do escopo (ex.: `invoice.paid`) sao aceitos e ignorados.
-      break;
+      return 'ignorar';
   }
-
-  return json({ received: true });
-};
+}
 
 /** Pagamento confirmado: vende a peca ou deixa o pedido para conferencia. */
 async function handleCompleted(
@@ -166,13 +204,15 @@ async function handleCompleted(
   event: StripeEvent,
   origem: string,
   waitUntil: (promise: Promise<unknown>) => void,
-): Promise<void> {
+): Promise<Resultado> {
   const session = await resolveSession(env, event);
-  if (!session) return;
-  if (session.payment_status && session.payment_status !== 'paid') return;
+  // Sem a sessao nao da para saber se houve venda: pede reenvio em vez de
+  // registrar o evento como concluido.
+  if (!session) return 'retry';
+  if (session.payment_status && session.payment_status !== 'paid') return 'ignorar';
 
   const ids = metadata(session);
-  if (!ids) return;
+  if (!ids) return 'ignorar';
 
   // Nome, e-mail, telefone e os dois enderecos: gravados no pedido para o
   // atelie, e mostrados de volta ao comprador na pagina de status.
@@ -191,7 +231,7 @@ async function handleCompleted(
     // Onda C: cria contato + pedido no Bling sem segurar a resposta ao gateway.
     // O interruptor (`bling_export_auto`) e' checado dentro da funcao.
     waitUntil(exportarSeAutomatico(env, ids.orderId));
-    return;
+    return 'ok';
   }
 
   // A reserva nao e mais desta ordem (expirou ou a peca foi reservada por
@@ -200,17 +240,19 @@ async function handleCompleted(
   // conferir e decidir — vender para quem pagou ou estornar a mao.
   await markOrder(env.DB, ids.orderId, 'paid_pending_review', session.payment_intent ?? null);
   await avisarVenda(env, { orderId: ids.orderId, status: 'paid_pending_review', origem });
+  return 'ok';
 }
 
 /** A sessao expirou sem pagamento: devolve a peca. */
-async function handleExpired(env: Env, event: StripeEvent): Promise<void> {
+async function handleExpired(env: Env, event: StripeEvent): Promise<Resultado> {
   const session = await resolveSession(env, event);
-  if (!session) return;
+  if (!session) return 'retry';
 
   const ids = metadata(session);
-  if (!ids) return;
+  if (!ids) return 'ignorar';
 
   const now = Date.now();
   await releaseReservation(env.DB, ids.pieceId, ids.orderId, now);
   await markOrder(env.DB, ids.orderId, 'expired');
+  return 'ok';
 }

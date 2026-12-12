@@ -280,25 +280,79 @@ export async function markOrder(
 }
 
 /**
- * Idempotencia do webhook: devolve `true` quando o evento e novo (e o
- * registra, com o tipo e um recorte do payload para diagnostico), `false`
- * quando ja foi processado.
+ * Reivindica um evento de webhook para processamento.
+ *
+ * Antes bastava saber se o evento era novo, e o registro acontecia **antes** do
+ * processamento: se o processamento falhasse, a resposta continuava 200, o
+ * gateway considerava entregue e o reenvio caia como duplicado. Agora o evento e
+ * reivindicado no inicio e so vira "processado" no fim (`finishWebhookEvent`):
+ *
+ *   * `processar`    -> e' a primeira vez, ou a tentativa anterior falhou;
+ *   * `jaProcessado` -> concluiu com sucesso antes; responder 2xx e ignorar.
+ *
+ * A reivindicacao continua sendo o `INSERT OR IGNORE`: dois envios simultaneos
+ * do mesmo evento nao criam linhas diferentes.
  */
-export async function registerWebhookEvent(
+export interface WebhookClaim {
+  /** Primeira chegada deste evento. */
+  novo: boolean;
+  /** Ja foi processado com sucesso (ver `processed_at`). */
+  jaProcessado: boolean;
+}
+
+export async function claimWebhookEvent(
   db: D1Database,
   eventId: string,
   provider: string,
   type: string | null,
   payload: string | null,
   nowMs: number,
-): Promise<boolean> {
-  const result = await db
+): Promise<WebhookClaim> {
+  const inseriu = await db
     .prepare(
       'INSERT OR IGNORE INTO webhook_events (id, provider, type, payload, received_at) VALUES (?1, ?2, ?3, ?4, ?5)',
     )
     .bind(eventId, provider, type, payload, nowMs)
     .run();
-  return (result.meta?.changes ?? 0) > 0;
+
+  const row = await db
+    .prepare('SELECT processed_at FROM webhook_events WHERE id = ?1')
+    .bind(eventId)
+    .first<{ processed_at: number | null }>();
+
+  return {
+    novo: (inseriu.meta?.changes ?? 0) > 0,
+    jaProcessado: row?.processed_at != null,
+  };
+}
+
+/**
+ * Fecha o evento de webhook.
+ *
+ * Sem `erro`: marca como processado (reenvio passa a ser duplicado).
+ * Com `erro`: registra a falha e deixa `processed_at` nulo **de proposito** —
+ * e' o que permite o reenvio do gateway reprocessar em vez de ser descartado.
+ */
+export async function finishWebhookEvent(
+  db: D1Database,
+  eventId: string,
+  nowMs: number,
+  erro?: string | null,
+): Promise<void> {
+  if (erro) {
+    await db
+      .prepare('UPDATE webhook_events SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1')
+      .bind(eventId, erro.slice(0, 500))
+      .run();
+    return;
+  }
+
+  await db
+    .prepare(
+      'UPDATE webhook_events SET attempts = attempts + 1, processed_at = ?2, last_error = NULL WHERE id = ?1',
+    )
+    .bind(eventId, nowMs)
+    .run();
 }
 
 /**

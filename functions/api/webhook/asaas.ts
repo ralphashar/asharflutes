@@ -25,9 +25,10 @@
 import type { Env } from '../../_lib/env';
 import { json } from '../../_lib/env';
 import {
+  claimWebhookEvent,
   confirmSale,
+  finishWebhookEvent,
   markOrder,
-  registerWebhookEvent,
   releaseReservation,
   setOrderPaymentMethod,
 } from '../../_lib/db';
@@ -96,7 +97,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   // Chave de idempotencia: o id do evento, quando vem; senao o par
   // (objeto, evento).
   const chave = String(payload.id ?? '').trim() || `${objeto.id}:${evento}`;
-  const isNew = await registerWebhookEvent(
+  const claim = await claimWebhookEvent(
     env.DB,
     chave,
     'asaas',
@@ -104,11 +105,47 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     JSON.stringify({ objeto_id: objeto.id, order_id: orderId }),
     Date.now(),
   );
-  if (!isNew) return json({ received: true, duplicate: true });
+  // Ja processado com sucesso: 2xx para o Asaas parar de reenviar.
+  if (claim.jaProcessado) return json({ received: true, duplicate: true });
 
   const pieceId = orderId.split('-')[1] ?? '';
   const now = Date.now();
 
+  // O evento so vira "processado" depois do efeito aplicado. Se algo estourar,
+  // a resposta e' 5xx e o reenvio do Asaas reprocessa de verdade (antes o
+  // reenvio caia como duplicado e a venda nao fechava).
+  try {
+    const resposta = await processarEvento(env, evento, orderId, pieceId, payment, origem, now, waitUntil);
+    await finishWebhookEvent(env.DB, chave, Date.now(), null);
+    return resposta;
+  } catch (erro) {
+    await finishWebhookEvent(
+      env.DB,
+      chave,
+      Date.now(),
+      erro instanceof Error ? erro.message : String(erro),
+    );
+    return json({ error: 'falha ao processar o evento', code: 'retry' }, 500);
+  }
+};
+
+/**
+ * Aplica o efeito de um evento do Asaas.
+ *
+ * Fica fora da rota porque quem chama e' responsavel por marcar o evento como
+ * processado (ou como falho, para o Asaas reenviar). Erro aqui sobe — engolir
+ * falha era o que deixava venda paga sem fechar.
+ */
+async function processarEvento(
+  env: Env,
+  evento: string,
+  orderId: string,
+  pieceId: string,
+  payment: AsaasEvent['payment'],
+  origem: string,
+  now: number,
+  waitUntil: (promise: Promise<unknown>) => void,
+): Promise<Response> {
   if (evento === 'CHECKOUT_PAID' || evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED') {
     // Metodo real (o Checkout do Asaas deixa o comprador escolher entre PIX e
     // cartao; sem gravar aqui, a exportacao nao sabe qual forma usar no Bling).
@@ -156,7 +193,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
 
   return json({ received: true, event: evento });
-};
+}
 
 export const onRequestGet: PagesFunction<Env> = async () =>
   json({ ok: false, error: 'not_implemented', provider: 'asaas' }, 501);
