@@ -18,7 +18,7 @@
  */
 
 import type { Env } from '../_lib/env';
-import { getPiece, insertOrder, markOrder, releaseReservation, reservePiece, setOrderDocument } from '../_lib/db';
+import { PIECE_ID_RE, getPiece, insertOrder, markOrder, releaseReservation, reservePiece, setOrderDocument } from '../_lib/db';
 import { createCheckoutSession, createCustomer, isValidCpfCnpj } from '../_lib/asaas';
 import { normalizeLang } from '../_lib/lang';
 import { SITE_BASE_CSS, SITE_HEADER_HTML, SITE_HEAD } from '../_lib/site-style';
@@ -243,7 +243,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const pieceId = (url.searchParams.get('peca') ?? '').trim();
   const lang = normalizeLang(url.searchParams.get('lang'));
 
-  if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+  if (!PIECE_ID_RE.test(pieceId)) return erro('Peça não informada.', 400);
   if (lang !== 'pt') return erro('A compra em reais é só para o Brasil.', 400);
 
   const piece = await getPiece(env.DB, pieceId);
@@ -277,7 +277,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return erro('Sessão do formulário expirada. Volte ao site e tente de novo.', 403);
   }
 
-  if (!/^\d{3}$/.test(pieceId)) return erro('Peça não informada.', 400);
+  if (!PIECE_ID_RE.test(pieceId)) return erro('Peça não informada.', 400);
   if (lang !== 'pt') return erro('A compra em reais é só para o Brasil.', 400);
 
   const piece = await getPiece(env.DB, pieceId);

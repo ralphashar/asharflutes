@@ -16,6 +16,7 @@
  */
 
 import type { Env } from './_lib/env';
+import { PIECE_ID_RE } from './_lib/db';
 import { iniciarCheckoutStripe } from './_lib/checkout-flow';
 import { normalizeLang } from './_lib/lang';
 
@@ -62,7 +63,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const moedaRaw = (url.searchParams.get('moeda') ?? 'usd').trim().toLowerCase();
   const currency = moedaRaw === 'eur' ? 'eur' : 'usd';
 
-  if (!/^\d{3}$/.test(pieceId)) {
+  if (!PIECE_ID_RE.test(pieceId)) {
     return new Response(paginaErro('Link inválido', 'Este link de compra não informa qual peça.'), {
       status: 400,
       headers: HEADERS,

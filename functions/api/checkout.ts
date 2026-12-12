@@ -16,10 +16,9 @@
 
 import type { Env } from '../_lib/env';
 import { json, readJson } from '../_lib/env';
+import { PIECE_ID_RE } from '../_lib/db';
 import { iniciarCheckoutStripe } from '../_lib/checkout-flow';
 import { normalizeLang } from '../_lib/lang';
-
-const PIECE_ID_RE = /^\d{3}$/;
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if ((env.CHECKOUT_STRIPE ?? 'on').toLowerCase() === 'off') {

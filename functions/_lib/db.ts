@@ -12,6 +12,16 @@
 export const PIECE_STATUSES = ['available', 'reserved', 'sold', 'hidden'] as const;
 export type PieceStatus = (typeof PIECE_STATUSES)[number];
 
+/**
+ * Formato do numero da peca (`pieces.id`): 3 ou 4 digitos, com zeros a esquerda
+ * quando o atelie usa numeracao de 3 (ex.: `042`).
+ *
+ * Fica aqui porque a regra aparecia copiada em cada rota de compra e duas delas
+ * ficaram com `^\d{3}$` fixo: a peca 1300 existia no catalogo, aparecia na
+ * vitrine e era recusada no checkout com "Peça não informada".
+ */
+export const PIECE_ID_RE = /^\d{3,4}$/;
+
 /** Status que o painel pode definir manualmente (reserva e interna). */
 export const ADMIN_STATUSES = ['available', 'sold', 'hidden'] as const;
 
